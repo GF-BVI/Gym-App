@@ -25,4 +25,5 @@ export function goalRest(e: Exercise, item: Pick<ProgramItem, 'min' | 'max'>, p:
   return main ? big : LIGHT.has(e.pattern) ? Math.min(small, 60) : small;
 }
 
-export const restFor = (e: Exercise, item: Pick<ProgramItem, 'min' | 'max'>, p: Pick<Profile, 'focus' | 'level' | 'rests'>) => p.rests?.[e.id] ?? goalRest(e, item, p);
+/** The person's own choice comes first, then the rest a program asks for, then the one for their goal. */
+export const restFor = (e: Exercise, item: Pick<ProgramItem, 'min' | 'max' | 'rest'>, p: Pick<Profile, 'focus' | 'level' | 'rests'>) => p.rests?.[e.id] ?? item.rest ?? goalRest(e, item, p);

@@ -23,16 +23,22 @@ import { CourtEdit, RideEdit, SessionEdit } from './screens/Edit';
 import { Review } from './screens/Review';
 import { Trends } from './screens/Trends';
 import { dateKey } from './logic/planner';
+import { ProgramAdd, ProgramDetail, Programs } from './screens/Programs';
+import { VideoWorkoutDetail, VideoWorkouts, WorkoutDetail, Workouts } from './screens/Workouts';
 import { Today } from './screens/Today';
 import { RestBar } from './ui/Rest';
 import { DataProblem } from './ui/Safety';
 
 const TABS = [['today', 'Today'], ['strength', 'Strength'], ['run', 'Run'], ['ride', 'Ride'], ['body', 'Body'], ['progress', 'Progress']] as const;
-const parent = (r: string) => (/^(library|exercise|edit|workout|own-exercise)/.test(r) ? 'strength' : /^(equipment|profiles|goals|matches)/.test(r) ? 'today' : r.startsWith('body') ? 'body' : r === 'tests' || r === 'review' || r === 'trends' || /^(session|ridden|played)-/.test(r) ? 'progress' : /^(run|zones|coach|plan|route|shot|hill|field)/.test(r) ? 'run' : r);
+const parent = (r: string) => (/^(program|own-exercise|session|videos|library|exercise|edit|workout)/.test(r) ? 'strength' : /^(equipment|profiles|goals|matches)/.test(r) ? 'today' : r.startsWith('body') ? 'body' : r === 'tests' || r === 'review' || r === 'trends' || /^(lifted|ridden|played)-/.test(r) ? 'progress' : /^(run|zones|coach|plan|route|shot|hill|field)/.test(r) ? 'run' : r);
 const route = () => location.hash.slice(1) || 'today';
 
 function Screen({ r }: { r: string }) {
   if (r.startsWith('exercise-')) return <ExerciseDetail id={r.slice(9)} />;
+  if (r.startsWith('programs-')) return <Programs />;
+  if (r.startsWith('program-') && r !== 'program-add') return <ProgramDetail key={r} id={r.slice(8)} />;
+  if (r.startsWith('session-video-')) return <VideoWorkoutDetail key={r} id={r.slice(8)} />;
+  if (r.startsWith('session-')) return <WorkoutDetail key={r} id={r.slice(8)} />;
   if (r === 'timer-run12') return <RunTest key={r} />;
   if (r.startsWith('timer-run-') && planById(r.slice(10).split('-')[0])?.sessions.find((x) => x.id === r.slice(10))?.test) return <RunTest key={r} session={r.slice(10)} />;
   if (r.startsWith('timer-run-')) return <RunTimer key={r} id={r.slice(10)} />;
@@ -43,7 +49,7 @@ function Screen({ r }: { r: string }) {
   if (r.startsWith('hill-')) return <HillDetail key={r} id={r.slice(5)} />;
   if (r.startsWith('timer-warm-') && r.slice(11) in WARMUPS) return <WarmUp key={r} sport={r.slice(11) as Sport} />;
   if (r.startsWith('timer-warm-') && r.slice(11) in ROUTINES) return <Routine key={r} id={r.slice(11)} />;
-  if (r.startsWith('session-')) return <SessionEdit key={r} id={r.slice(8)} />;
+  if (r.startsWith('lifted-')) return <SessionEdit key={r} id={r.slice(7)} />;
   if (r.startsWith('ridden-')) return <RideEdit key={r} id={r.slice(7)} />;
   if (r.startsWith('played-')) return <CourtEdit key={r} id={r.slice(7)} />;
   if (r === 'timer-free') return <FreeRun key={r} />;
@@ -54,6 +60,10 @@ function Screen({ r }: { r: string }) {
     case 'strength': return <Strength />;
     case 'edit-plan': return <EditPlan />;
     case 'workout': return <Workout />;
+    case 'videos': return <VideoWorkouts />;
+    case 'workouts': return <Workouts />;
+    case 'programs': return <Programs />;
+    case 'program-add': return <ProgramAdd />;
     case 'library': return <Library />;
     case 'run': return <RunScreen />;
     case 'coach': return <CoachScreen />;

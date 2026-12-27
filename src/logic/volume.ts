@@ -13,8 +13,8 @@ export type Volume = Record<Muscle, number>;
 /** Names used in the library. Small helpers such as forearms and inner thighs have no target. */
 const GROUP_OF: Record<string, Muscle> = {
   Chest: 'chest', 'Upper chest': 'chest', 'Upper back': 'back', Lats: 'back', Back: 'back',
-  Shoulders: 'shoulders', 'Side shoulders': 'shoulders', 'Rear shoulders': 'shoulders', Biceps: 'biceps', Triceps: 'triceps',
-  Quads: 'quads', Hamstrings: 'hams', Glutes: 'glutes', Calves: 'calves', Core: 'core', Abs: 'core', Obliques: 'core',
+  Shoulders: 'shoulders', 'Front shoulders': 'shoulders', 'Side shoulders': 'shoulders', 'Rear shoulders': 'shoulders', Biceps: 'biceps', Triceps: 'triceps',
+  Quads: 'quads', Hamstrings: 'hams', Glutes: 'glutes', 'Outer hips': 'glutes', Calves: 'calves', Core: 'core', Abs: 'core', Obliques: 'core',
 };
 /** Jumps, shoulder care and warm-up style work stop far from fatigue, so they don't count towards growth. */
 const NO_GROWTH = new Set(['power', 'cuff', 'cardio']);

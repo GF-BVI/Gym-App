@@ -70,7 +70,7 @@ export function RestBar() {
 }
 
 /** Rest for one exercise: the goal's own, or a time the person picks. */
-export function RestSelect({ e, item }: { e: Exercise; item: Pick<ProgramItem, 'min' | 'max'> }) {
+export function RestSelect({ e, item }: { e: Exercise; item: Pick<ProgramItem, 'min' | 'max' | 'rest'> }) {
   useStore();
   const me = useProfile();
   const own = me.rests?.[e.id];
@@ -78,7 +78,7 @@ export function RestSelect({ e, item }: { e: Exercise; item: Pick<ProgramItem, '
   return (
     <label className="restpick"><span>Rest between sets</span>
       <select aria-label={`Rest between sets of ${e.name}`} value={own ?? ''} onChange={(ev) => set(ev.target.value ? Number(ev.target.value) : undefined)}>
-        <option value="">{fmtTime(goalRest(e, item, me))}, for your goal</option>
+        <option value="">{item.rest ? `${fmtTime(item.rest)}, from the program` : `${fmtTime(goalRest(e, item, me))}, for your goal`}</option>
         {REST_CHOICES.map((n) => <option key={n} value={n}>{fmtTime(n)}</option>)}
       </select>
     </label>

@@ -16,6 +16,8 @@ const planned = (i: unknown): i is Rec => obj(i) && text(i.exerciseId) && num(i.
 const logged = (i: unknown): i is Rec => planned(i) && Array.isArray(i.log) && i.log.every((l) => obj(l) && num(l.kg) && num(l.reps));
 
 const LOADS = new Set(['barbell', 'dumbbell', 'kettlebell', 'machine', 'body', 'time']);
+const program = (p: unknown): p is Rec => obj(p) && Array.isArray(p.days) && p.days.every((d) => obj(d) && text(d.id) && Array.isArray(d.items) && d.items.every(planned));
+const template = (i: unknown): i is Rec => obj(i) && text(i.name) && Array.isArray(i.picks) && num(i.sets) && num(i.min) && num(i.max);
 /** What each kind of record needs so that no screen trips over it. */
 const CHECKS: Record<string, (r: Rec) => boolean> = {
   profiles: (r) => text(r.id) && text(r.name),
@@ -27,6 +29,9 @@ const CHECKS: Record<string, (r: Rec) => boolean> = {
   checks: (r) => mine(r) && mark(r.sleep) && mark(r.energy) && mark(r.legs),
   tests: (r) => mine(r) && text(r.kind) && r.kind in TESTS && num(r.value),
   matches: (r) => text(r.id) && text(r.profileId) && /^\d{4}-\d\d-\d\d$/.test(String(r.date)) && (sport(r.sport) || r.sport === 'running' || r.sport === 'cycling'),
+  saved: (r) => text(r.id) && text(r.profileId) && program(r),
+  templates: (r) => text(r.id) && text(r.name) && Array.isArray(r.days) && r.days.every((d) => obj(d) && Array.isArray(d.items) && d.items.every(template)),
+  workouts: (r) => text(r.id) && text(r.name) && Array.isArray(r.items) && r.items.every(planned),
   sessions: (r) => mine(r) && Array.isArray(r.items) && r.items.every(logged),
   oneRms: (r) => mine(r) && text(r.exerciseId) && num(r.kg),
   runs: (r) => mine(r) && num(r.secs),
@@ -54,7 +59,8 @@ export function repair(s: State): { state: State; dropped: number } {
     dropped += Object.keys(m).length - good.length;
     return Object.fromEntries(good);
   };
-  out.programs = keep(s.programs, (p) => obj(p) && Array.isArray(p.days) && p.days.every((d) => obj(d) && text(d.id) && Array.isArray(d.items) && d.items.every(planned)));
+  out.programs = keep(s.programs, program);
+  out.light = keep(s.light, (l) => obj(l) && num(l.every));
   const own = new Set(out.ownExercises.map((e) => e.id));
   out.drafts = keep(s.drafts, (d) => obj(d) && mine(d) && Array.isArray(d.items) && d.items.every((i) => logged(i) && (isOwn(String(i.exerciseId)) ? own.has(String(i.exerciseId)) : exerciseById.has(String(i.exerciseId)))));
   const w = s.weights;
@@ -64,5 +70,6 @@ export function repair(s: State): { state: State; dropped: number } {
     out.weights = fine;
   }
   out.runPlans = keep(s.runPlans, text);
+  out.ridePlans = keep(s.ridePlans, (p) => obj(p) && (p.id === 'feel' || p.id === 'power') && date(p.at) && (p.rides === 2 || p.rides === 3) && num(p.round));
   return { state: out, dropped };
 }

@@ -1,4 +1,4 @@
-import type { Step } from './running';
+import { blocks102030, NOTE_102030, type Step } from './running';
 import type { RunType } from '../logic/types';
 import type { ZoneId } from './zones';
 
@@ -59,7 +59,7 @@ export const longRunSession = (km: number, pace: number): FitSession => ({
 export const longKm = (id?: string) => { const m = /^long-(\d+)$/.exec(id ?? ''); return m ? Number(m[1]) / 10 : null; };
 
 /** Track repeats are timed from the person's 5 km time when it is known. */
-export function fitSessions(fiveSecs?: number | null): FitSession[] {
+export function fitSessions(fiveSecs?: number | null, level: 1 | 2 | 3 = 2): FitSession[] {
   const lap = Math.round(fiveSecs ? fiveSecs / 12.5 : 150);
   const pace = fiveSecs ? 'The timer uses your best 5 km pace.' : 'The timer allows 2:30 a lap until you log a 5 km run.';
   const skip = 'Tap Skip part when you finish a repeat early.';
@@ -68,6 +68,8 @@ export function fitSessions(fiveSecs?: number | null): FitSession[] {
       note: 'Walk for a minute whenever your heart rate climbs out of the range.', steps: [{ ...warm, secs: 5 * M }, { label: 'Zone 2, steady', secs: 40 * M, kind: 'work' }, cool] },
     { id: 'laps-400', type: 'lap', name: '400 m laps at 5 km pace', place: 'Running track or a measured loop', purpose: 'Classic track repeats for speed that lasts.', note: `One lap of a standard track is 400 m. ${pace} ${skip}`,
       steps: [warm, ...reps(6, 'Run 400 m', lap, 'Walk or jog slowly', 90), cool] },
+    { id: 'lap-102030', type: 'lap', name: `10-20-30, ${level} block${level === 1 ? '' : 's'}`, place: 'Anywhere flat', purpose: 'Short bursts of speed in blocks of five minutes, with no measuring.', note: `${NOTE_102030}${level < 3 ? ' Add a block when this feels comfortable. The studies used three to four.' : ''}`,
+      steps: [warm, ...blocks102030(level), cool] },
     { id: 'hills-short', type: 'sprint', hill: true, name: 'Short hill sprints', place: 'A steady hill', purpose: 'Leg power and running strength.', note: 'Run up fast and tall, then walk back down. Stop if your form goes.',
       steps: [warm, ...reps(8, 'Sprint uphill', 20, 'Walk back down', 100), cool] },
     { id: 'z3-run', type: 'lap', name: 'Zone 3 blocks', place: 'Anywhere flat', zone: 'z3', purpose: 'Strong, controlled running in blocks.',

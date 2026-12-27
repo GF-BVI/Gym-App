@@ -70,7 +70,7 @@ export interface Economy { points: Dot[]; /** Average of the last four weeks aga
 export function economy(state: State, profileId: string, kind: 'run' | 'ride', now = new Date()): Economy {
   const rows = kind === 'run'
     ? state.runs.filter((r) => r.profileId === profileId && r.hr && r.km && r.km >= 3 && r.secs > 0 && typeOf(r) === 'long').map((r) => ({ at: r.at, hr: r.hr!, value: (r.km! * 1000) / (r.secs / 60) / r.hr! }))
-    : state.rides.filter((r) => r.profileId === profileId && r.hr && r.avgWatts && (r.workoutId === 'endurance' || r.workoutId.startsWith('long-'))).map((r) => ({ at: r.at, hr: r.hr!, value: (r.avgWatts! / r.hr!) * 100 }));
+    : state.rides.filter((r) => r.profileId === profileId && r.hr && r.avgWatts && (r.workoutId.startsWith('endurance') || r.workoutId.startsWith('long-'))).map((r) => ({ at: r.at, hr: r.hr!, value: (r.avgWatts! / r.hr!) * 100 }));
   rows.sort((a, b) => a.at.localeCompare(b.at));
   const ago = (at: string) => (now.getTime() - Date.parse(at)) / DAY;
   const mean = (l: typeof rows) => l.reduce((n, r) => n + r.value, 0) / l.length;

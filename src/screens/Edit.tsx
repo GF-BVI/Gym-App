@@ -27,11 +27,13 @@ export function SessionEdit({ id }: { id: string }) {
     ...d, items: d.items.map((i) => (i.exerciseId !== ex ? i : { ...i, log: p ? i.log.map((l, k) => (k === n ? { ...l, ...p } : l)) : i.log.filter((_, k) => k !== n) })),
   });
   const items = d.items.map((i) => ({ ...i, log: doneSets(i.log) })).filter((i) => i.log.length);
+  // A video workout may be saved without sets.
+  const bare = !items.length && !saved.video;
   return (
     <>
       <Band tone="strength" title={saved.name} back="#progress"><p>Correct this workout. Your records and next weights follow the change.</p></Band>
       <main>
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!day || !items.length) return; update((x) => ({ sessions: x.sessions.map((o) => (o.id === id ? { ...d, items, at: onDay(d.at, day) } : o)) })); back(); }}>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!day || bare) return; update((x) => ({ sessions: x.sessions.map((o) => (o.id === id ? { ...d, items, at: onDay(d.at, day) } : o)) })); back(); }}>
           <DayField day={day} onChange={setDay} />
           <div className="two">
             <NumField whole label="Time" unit="min" max={600} value={d.mins} onChange={(mins) => set({ ...d, mins })} />
@@ -54,8 +56,8 @@ export function SessionEdit({ id }: { id: string }) {
               </section>
             );
           })}
-          {!items.length && <p className="note" role="status">No sets are left. Delete the workout under Progress instead.</p>}
-          <button className="primary" disabled={!day || !items.length}>Save changes</button>
+          {bare && <p className="note" role="status">No sets are left. Delete the workout under Progress instead.</p>}
+          <button className="primary" disabled={!day || bare}>Save changes</button>
         </form>
       </main>
     </>

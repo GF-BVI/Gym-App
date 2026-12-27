@@ -53,7 +53,7 @@ export interface DayPlan {
   gentle: boolean;
   /** Tired, in pain, or the day before something. */
   low: boolean;
-  /** Every fourth week, to recover. */
+  /** Lighter runs and rides on the way to an event. */
   light: boolean;
   /** Reason to take one set off each exercise today. */
   ease?: string;
@@ -88,7 +88,7 @@ export function dayPlan(state: State, profileId: string, now = new Date()): DayP
   // Two easier weeks after a half marathon or longer, our own choice.
   const recover = !big && state.matches.some((m) => m.profileId === profileId && m.sport === 'running' && (m.km ?? 0) >= 21 && daysTo(m.date, now) < 0 && daysTo(m.date, now) >= -14);
   const light = !big && !recover && lighterWeek(state, profileId, now);
-  const ease = tired ?? (big ? `Your main event is ${big.in === 0 ? 'today' : big.in === 1 ? 'tomorrow' : `in ${big.in} days`}.` : recover ? 'You ran a long race in the last two weeks, so everything stays easy.' : light ? 'This is a lighter week, to recover from the ones before.' : undefined);
+  const ease = tired ?? (big ? `Your main event is ${big.in === 0 ? 'today' : big.in === 1 ? 'tomorrow' : `in ${big.in} days`}.` : recover ? 'You ran a long race in the last two weeks, so everything stays easy.' : undefined);
   const taper = big && isRace(big.sport) ? { in: big.in, sport: big.sport } : undefined;
   // Before a race the sessions get shorter but keep some speed, until the last two days.
   const low = !!tired || eve || (taper ? taper.in < 3 : false);

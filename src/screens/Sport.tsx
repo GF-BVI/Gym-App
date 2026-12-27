@@ -182,7 +182,7 @@ export function Matches() {
           <h2>How your trainer uses this</h2>
           <ul>
             <li>Before a main run or ride event, runs and rides get about half as long: for one week, or two when you run more than 10 km or ride more than 60 km. They keep their usual speed until the last two days, which are easy and without strength work. Strength loses one set per exercise. A review of studies with competitive athletes found that two weeks with 41 to 60% less training worked best. The one-week version is our own rule for short events. <Cite s={SOURCES.taper} /></li>
-            <li>On the way to a main run or ride event, each week gets one long session, at most one harder one, and easy ones around them. Every fourth week is lighter.</li>
+            <li>On the way to a main run or ride event, each week gets one long session, at most one harder one, and easy ones around them. Every fourth week they are lighter. A running or cycling plan you chose comes first.</li>
             <li>Three easy days after a main run or ride event.</li>
             <li>No strength work or hard cardio the day before a match, so your last hard session is at least two days earlier.</li>
             <li>An easier day after a hard match.</li>

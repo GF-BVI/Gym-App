@@ -45,6 +45,8 @@ const flat = (hand: P, foot: P): Pose => ({ hip: [92, 134], sh: [60, 134], hand,
 
 const bench: Prop[] = [{ t: 'box', x: 72, y: 109, w: 66, h: 5 }, { t: 'line', a: [80, 114], b: [80, 140] }, { t: 'line', a: [130, 114], b: [130, 140] }];
 const seat: Prop[] = [{ t: 'box', x: 70, y: 109, w: 32, h: 5 }, { t: 'box', x: 72, y: 66, w: 5, h: 42 }, { t: 'line', a: [84, 114], b: [84, 140] }];
+/** A sloped bench to lie on, chest down. */
+const slope: Prop[] = [{ t: 'line', a: [80, 120], b: [118, 82] }, { t: 'line', a: [100, 100], b: [100, 140] }, { t: 'line', a: [84, 140], b: [116, 140] }];
 const plate: Prop = { t: 'plate', at: 'hand' };
 const db: Prop = { t: 'dumbbell', at: 'hand' };
 
@@ -170,6 +172,36 @@ export const ANIMATIONS = {
     a: { hip: [92, 134], sh: [60, 134], hand: [60, 101], foot: [120, 110], hand2: [62, 101], foot2: [118, 110] },
     b: { hip: [92, 134], sh: [60, 134], hand: [32, 118], foot: [142, 130], hand2: [62, 101], foot2: [118, 110] }, knee: -1, secs: 4,
   },
+  birdDog: {
+    a: { hip: [78, 112], sh: [110, 108], hand: [110, 138], foot: [53, 137], hand2: [112, 138], foot2: [55, 137] },
+    b: { hip: [78, 112], sh: [110, 108], hand: [110, 138], foot: [53, 137], hand2: [142, 100], foot2: [28, 108] }, knee: -1, elbow: -1, secs: 5,
+  },
+  legHold: { a: flat([88, 137], [118, 110]), b: flat([88, 137], [140, 116]), knee: -1, secs: 5 },
+  tuckTwist: { a: { hip: [92, 134], sh: [69, 111], hand: [50, 137], foot: [141, 121] }, b: { hip: [92, 134], sh: [70, 110], hand: [50, 137], foot: [114, 106] }, knee: -1, elbow: 1 },
+  sumo: { a: { hip: [100, 88], sh: [100, 56], hand: [101, 90], foot: [122, 138] }, b: { hip: [100, 108], sh: [100, 76], hand: [101, 110], foot: [126, 138] }, front: true, props: [{ t: 'bell', at: 'hand' }] },
+  burpee: { a: { hip: [88, 116], sh: [118, 105], hand: [120, 138], foot: [40, 135] }, b: { hip: [98, 70], sh: [100, 38], hand: [116, 10], foot: [96, 122] }, elbow: -1 },
+  wallSit: { a: { hip: [72, 110], sh: [72, 78], hand: [84, 108], foot: [99, 138] }, b: { hip: [72, 111], sh: [72, 79], hand: [84, 109], foot: [99, 138] }, secs: 4, props: [{ t: 'line', a: [62, 30], b: [62, 140] }] },
+  sideLeg: { a: front([112, 88], [108, 138]), b: { hip: [100, 87], sh: [100, 55], hand: [112, 88], foot: [138, 126], foot2: [108, 138] }, front: true },
+  backLeg: { a: stand([112, 86], { foot2: [94, 138] }), b: stand([112, 86], { foot2: [58, 121] }) },
+  shrug: { a: { ...front([114, 90]), sh: [100, 57] }, b: { ...front([114, 86]), sh: [100, 53] }, front: true, secs: 2.4, props: [db] },
+  seatedCalf: { a: seated([106, 100], [116, 138]), b: { ...seated([106, 96], [114, 132]) }, props: [seat[0], seat[2], db] },
+  kickback: { a: bent([110, 98]), b: bent([78, 82]), elbow: -1, props: [db] },
+  skull: { a: lying([117, 70]), b: lying([134, 90]), elbow: -1, props: [...bench, plate] },
+  uprightRow: { a: front([106, 88]), b: front([106, 62]), front: true, props: [db] },
+  frontRaise: { a: stand([104, 88]), b: stand([133, 57]), props: [db] },
+  inclineBar: {
+    a: { hip: [84, 106], sh: [108, 85], hand: [113, 53], foot: [54, 138] },
+    b: { hip: [84, 106], sh: [108, 85], hand: [100, 76], foot: [54, 138] },
+    elbow: 1, props: [{ t: 'line', a: [70, 114], b: [94, 114] }, { t: 'line', a: [92, 114], b: [124, 84] }, { t: 'line', a: [92, 114], b: [92, 140] }, plate],
+  },
+  hold: { a: stand([104, 88]), b: { hip: [98, 87], sh: [100, 54.5], hand: [104, 87.5], foot: FOOT }, secs: 4, props: [db] },
+  hipThrustDb: {
+    a: { hip: [90, 126], sh: [66, 106], hand: [88, 118], foot: [130, 138] },
+    b: { hip: [97, 106], sh: [65, 104], hand: [94, 98], foot: [130, 138] },
+    props: [{ t: 'box', x: 40, y: 109, w: 28, h: 5 }, { t: 'line', a: [52, 114], b: [52, 140] }, { t: 'dumbbell', at: 'hip' }],
+  },
+  deadliftDb: { a: { hip: [76, 106], sh: [103, 88], hand: [105, 120], foot: FOOT }, b: stand([106, 87]), props: [db] },
+  straightArm: { a: stand([131, 47]), b: stand([108, 88]), elbow: -1, props: [{ t: 'cable', from: [136, 12] }] },
   crunch: { a: flat([48, 126], [126, 138]), b: { hip: [92, 134], sh: [65, 118], hand: [58, 105], foot: [126, 138] } },
   legRaise: { a: flat([88, 137], [143, 134]), b: flat([88, 137], [98, 83]), knee: -1 },
   preacher: {
@@ -226,6 +258,23 @@ export const ANIMATIONS = {
     b: { hip: [96, 92], sh: [124, 77], hand: [116, 94], foot: [58, 128] },
     knee: -1, props: [{ t: 'line', a: [88, 100], b: [88, 140] }, { t: 'box', x: 78, y: 98, w: 24, h: 5 }],
   },
+  spiderCurl: {
+    a: { hip: [82, 108], sh: [105, 85], hand: [107, 118], foot: [42, 138] },
+    b: { hip: [82, 108], sh: [105, 85], hand: [121, 91], foot: [42, 138] },
+    elbow: -1, props: [...slope, db],
+  },
+  inclineRow: {
+    a: { hip: [82, 108], sh: [105, 85], hand: [107, 118], foot: [42, 138] },
+    b: { hip: [82, 108], sh: [105, 85], hand: [96, 106], foot: [42, 138] },
+    elbow: -1, props: [...slope, db],
+  },
+  concentration: {
+    a: { hip: [84, 104], sh: [103, 78], hand: [113, 110], foot: [116, 138] },
+    b: { hip: [84, 104], sh: [103, 78], hand: [116, 80], foot: [116, 138] },
+    elbow: -1, props: [seat[0], seat[2], db],
+  },
+  dragCurl: { a: stand([103, 88]), b: stand([105, 70]), elbow: -1, props: [plate] },
+  lowFly: { a: { ...front([128, 82]), hand2: [87, 86] }, b: { ...front([101, 58]), hand2: [87, 86] }, front: true, props: [{ t: 'cable', from: [178, 134] }] },
 } satisfies Record<string, Anim>;
 
 export type AnimId = keyof typeof ANIMATIONS;

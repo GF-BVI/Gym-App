@@ -100,7 +100,7 @@ export function Today() {
           <a href="#equipment"><b>My equipment</b><span>{s.equipment.length} items</span></a>
           <a href="#library"><b>Exercise library</b><span>See how each one is done</span></a>
           {!s.runPlans[me.id] && <a href="#run"><b>Choose a running plan</b><span>First 5 km or first 10 km</span></a>}
-          <a href="#ride"><b>Cycling power</b><span>{ftp ? `FTP ${ftp.watts} W` : 'Take the power test'}</span></a>
+          <a href="#ride"><b>Cycling power</b><span>{ftp ? `FTP ${ftp.watts} W` : 'By effort, then by watts'}</span></a>
           {s.profiles.length === 1 && <a href="#profiles"><b>Add a second person</b><span>Separate program and records</span></a>}
         </nav>
       </main>

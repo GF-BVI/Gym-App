@@ -21,8 +21,6 @@ export interface Profile {
   heightCm?: number;
   /** Days of the week the person usually plays, 0 is Sunday. */
   playDays?: number[];
-  /** The bike shows no watts, so there is no power test to suggest. */
-  noWatts?: boolean;
   /** Measured maximum heart rate, when known. */
   maxHr?: number;
   /** The person's own rest between sets in seconds, by exercise. The rest follow their goal. */
@@ -111,6 +109,27 @@ export interface ProgramItem {
   /** Rep range, or seconds for timed exercises. */
   min: number;
   max: number;
+  /** Name in the published program this came from, when it differs from ours. */
+  called?: string;
+  note?: string;
+  /** Rest between sets in seconds, when the program gives one. */
+  rest?: number;
+  scheme?: Scheme;
+}
+/** Ways to count sets that a plain rep range can't hold. `less` goes with a rep goal, the others stand alone. */
+export interface Scheme {
+  /** Reps for each set, such as 10, 8, 8, 6. */
+  reps?: number[];
+  /** Reps to reach over all sets together. */
+  total?: number;
+  /** As many good reps as possible in every set. */
+  most?: boolean;
+  /** One set of as many reps as possible within this many minutes. */
+  minutes?: number;
+  /** Share of the one-rep max, for each week in turn. */
+  percent?: number[];
+  /** One more set with this much less weight, for as many good reps as possible. */
+  less?: number;
 }
 
 export interface ProgramDay {
@@ -127,7 +146,34 @@ export interface Program {
   id: string;
   createdAt: string;
   days: ProgramDay[];
+  /** Set when it came from a published program. */
+  name?: string;
+  from?: string;
+  startedAt?: string;
+  weeks?: number;
+  /** A program that is itself a break from hard training. */
+  light?: boolean;
 }
+export interface SavedProgram extends Program { profileId: string }
+
+/** A program as published, before it is fitted to someone's equipment. */
+export interface TemplateItem extends Omit<ProgramItem, 'exerciseId' | 'called'> { name: string; /** Exercises that can stand for it, first choice first. Empty when nothing fits. */ picks: string[] }
+export interface Template {
+  id: string;
+  name: string;
+  about?: string;
+  author?: string;
+  url?: string;
+  perWeek?: number;
+  weeks?: number;
+  notes?: string[];
+  light?: boolean;
+  days: { name: string; items: TemplateItem[] }[];
+}
+/** A single workout the person saved, for everyone on this phone. */
+export interface OwnWorkout { id: string; name: string; items: ProgramItem[] }
+/** When strength training gets lighter. Weeks start on Monday, as YYYY-MM-DD. */
+export interface LightPlan { /** Weeks of training before a lighter one. 0 is never. */ every: 0 | 4 | 5 | 6 | 8; planned?: string; /** Training weeks count from here after a skipped one. */ since?: string }
 
 export interface SetLog {
   kg: number;
@@ -150,19 +196,23 @@ export interface Session {
   profileId: string;
   at: string;
   dayId?: string;
+  /** Part of a lighter week. It doesn't change what comes next. */
+  light?: boolean;
   /** Why the trainer made this session lighter. */
   ease?: string;
   mins?: number;
   /** Effort for the whole session, 0 to 10. */
   effort?: number;
   name: string;
+  /** The workout followed on video. Its sets are optional. */
+  video?: string;
   items: ExerciseLog[];
 }
 
 export interface OwnExercise { id: string; name: string; main: string; helpers: string[]; load: 'barbell' | 'dumbbell' | 'kettlebell' | 'machine' | 'body' | 'time'; how?: string; /** Removed from the lists, but kept so that old workouts still show its name. */ gone?: boolean }
 export interface OneRm { id: string; profileId: string; at: string; exerciseId: string; kg: number }
 export type RunType = 'long' | 'sprint' | 'lap';
-export interface Run { /** Chosen by the person. Without it the session decides, see runtype.ts. */ type?: RunType; id: string; profileId: string; at: string; secs: number; km?: number; planSession?: string; workoutId?: string; effort?: number; hr?: number;
+export interface Run { /** Chosen by the person. Without it the session decides, see runtype.ts. */ type?: RunType; id: string; profileId: string; at: string; secs: number; km?: number; planSession?: string; /** From a week that the person does again, so the session is open again. */ redo?: true; workoutId?: string; effort?: number; hr?: number;
   peakHr?: number;
   /** Packed route, see track.ts. */
   route?: string;
@@ -187,8 +237,10 @@ export interface Run { /** Chosen by the person. Without it the session decides,
 export interface Hill { id: string; name: string; metres: number; /** Metres climbed from bottom to top. */ climb: number }
 /** A route planned on the map. */
 export interface PlannedRoute { id: string; profileId: string; at: string; name: string; km: number; climb?: number; /** Packed route, see track.ts. */ route: string }
-export interface Ride { id: string; profileId: string; at: string; workoutId: string; secs: number; avgWatts?: number; peakWatts?: number; level?: number; rpm?: number; effort?: number; hr?: number }
+export interface Ride { id: string; profileId: string; at: string; workoutId: string; secs: number; avgWatts?: number; peakWatts?: number; level?: number; rpm?: number; effort?: number; hr?: number; /** Session of the cycling plan, such as 'power-3-1'. */ planSession?: string }
 export interface Ftp { id: string; profileId: string; at: string; watts: number }
+/** The cycling plan someone follows. Rides before `at` don't count towards it. */
+export interface OwnRidePlan { id: 'feel' | 'power'; at: string; rides: 2 | 3; /** Counts how often the plan with watts was started. */ round: number }
 export interface LevelReading { level: number; rpm: number; watts: number }
 
 export interface State {
@@ -211,6 +263,12 @@ export interface State {
   jumps: { barbell: number; dumbbell: number; kettlebell: number; machine: number };
   programs: Record<string, Program>;
   drafts: Record<string, Session>;
+  /** Programs the person switched away from. */
+  saved: SavedProgram[];
+  /** Published programs that were added on this phone, for everyone who uses it. */
+  templates: Template[];
+  workouts: OwnWorkout[];
+  light: Record<string, LightPlan>;
   sessions: Session[];
   oneRms: OneRm[];
   runPlans: Record<string, string>;
@@ -219,5 +277,6 @@ export interface State {
   hills: Hill[];
   rides: Ride[];
   ftps: Ftp[];
+  ridePlans: Record<string, OwnRidePlan>;
   levels: LevelReading[];
 }

@@ -45,6 +45,14 @@ describe('after a break', () => {
     const s = base({ sessions: [lift(-60, 'chest-press-machine', 50, 12), lift(-3, 'chest-press-machine', 40, 12)] });
     expect(nextTarget(s, 'p', press, now).kg).toBe(45);
   });
+  it('lowers published programs too, and keeps their reps', () => {
+    const s = base({ sessions: [lift(-60, 'chest-press-machine', 50, 12)] });
+    const item = { ...press, scheme: { reps: [10, 8, 6] } };
+    const fresh = nextTarget({ ...s, sessions: [lift(-3, 'chest-press-machine', 50, 12)] }, 'p', item, now);
+    const back = nextTarget(s, 'p', item, now);
+    expect(back.each!.map((x) => x.reps)).toEqual([10, 8, 6]);
+    back.each!.forEach((x, i) => expect(x.kg).toBeLessThan(fresh.each![i].kg));
+  });
   it('asks for fewer reps without weights, and never more weight than before', () => {
     expect(nextTarget(base({ sessions: [lift(-60, 'pushup', 0, 20)] }), 'p', { ...press, exerciseId: 'pushup', max: 20 }, now).reps).toBe(16);
     expect(nextTarget(base({ sessions: [lift(-60, 'chest-press-machine', 3, 12)] }), 'p', press, now).kg).toBeLessThanOrEqual(3);
@@ -109,7 +117,7 @@ describe('the way to an event', () => {
     expect(new Set([ids(112), ids(56), ids(21)]).size).toBe(3);
   });
   it('makes long rides grow for a ride event', () => {
-    const s = base({ profiles: [{ ...me, focus: ['cycling'], noWatts: true }], matches: [race(84, 100, 'cycling')] });
+    const s = base({ profiles: [{ ...me, focus: ['cycling'] }], matches: [race(84, 100, 'cycling')] });
     const longs = live(s, 80).filter((x) => x.id.startsWith('long-'));
     expect(longs.length).toBeGreaterThan(6);
     expect(Math.max(...longs.map((x) => x.size))).toBeGreaterThan(90);
@@ -145,13 +153,23 @@ describe('the way to an event', () => {
 
 describe('lighter weeks', () => {
   const weeks = (n: number) => Array.from({ length: n }, (_, w) => [0, 1, 2, 3, 4].map((k) => run(-3 - 7 * w - k, 6 + k / 10))).flat();
-  it('comes after four full weeks, and not after three or five', () => {
-    expect([2, 3, 4, 5].map((n) => lighterWeek(base({ runs: weeks(n) }), 'p', now))).toEqual([false, false, true, false]);
+  it('comes every fourth week before an event', () => {
+    const at = (left: number) => lighterWeek(base({ runs: weeks(4), matches: [race(left, 21.1)] }), 'p', now);
+    expect([40, 47, 54, 61, 68].map(at)).toEqual([true, false, false, false, true]);
+    expect(lighterWeek(base({ runs: weeks(4) }), 'p', now)).toBe(false);
   });
-  it('takes one set off and keeps runs easy', () => {
-    const p = dayPlan(base({ runs: weeks(4) }), 'p', now);
+  it('keeps runs easy and leaves strength to its own setting', () => {
+    const p = dayPlan(base({ runs: weeks(4), matches: [race(40, 21.1)] }), 'p', now);
     expect(p).toMatchObject({ light: true, gentle: true, low: false, lift: true });
-    expect(p.ease).toContain('lighter week');
+    expect(p.ease).toBeUndefined();
+  });
+  it('steps back for a plan the person chose', () => {
+    const s = base({ runs: weeks(4), matches: [race(40, 21.1)] });
+    expect(raceWeek(s, 'p', now)).not.toBeNull();
+    expect(raceWeek({ ...s, runPlans: { p: '10k12' } }, 'p', now)).toBeNull();
+    const ride = { ...s, matches: [race(40, 80, 'cycling')] };
+    expect(raceWeek(ride, 'p', now)).not.toBeNull();
+    expect(raceWeek({ ...ride, ridePlans: { p: { id: 'feel', at: day(-1), rides: 2, round: 1 } } }, 'p', now)).toBeNull();
   });
   it('is never suggested to someone who hardly trained', () => expect(lighterWeek(base({ matches: [race(40, 21.1)] }), 'p', now)).toBe(false));
 });

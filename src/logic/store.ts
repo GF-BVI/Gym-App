@@ -17,11 +17,11 @@ export const emptyState = (): State => ({
   weights: emptyWeights(),
   measurements: [], goals: [], courts: [], checks: [], tests: [], matches: [],
   jumps: { barbell: 2.5, dumbbell: 2, kettlebell: 4, machine: 5 },
-  programs: {}, drafts: {}, sessions: [], oneRms: [], runPlans: {}, runs: [], routes: [], hills: [], rides: [], ftps: [], levels: [],
+  programs: {}, drafts: {}, saved: [], templates: [], workouts: [], light: {}, sessions: [], oneRms: [], runPlans: {}, runs: [], routes: [], hills: [], rides: [], ftps: [], ridePlans: {}, levels: [],
 });
 
-const LISTS = ['profiles', 'equipment', 'ownExercises', 'measurements', 'goals', 'courts', 'checks', 'tests', 'matches', 'sessions', 'oneRms', 'runs', 'routes', 'hills', 'rides', 'ftps', 'levels'] as const;
-const MAPS = ['programs', 'drafts', 'runPlans', 'jumps'] as const;
+const LISTS = ['profiles', 'equipment', 'ownExercises', 'measurements', 'goals', 'courts', 'checks', 'tests', 'matches', 'saved', 'templates', 'workouts', 'sessions', 'oneRms', 'runs', 'routes', 'hills', 'rides', 'ftps', 'levels'] as const;
+const MAPS = ['programs', 'drafts', 'light', 'runPlans', 'ridePlans', 'jumps'] as const;
 
 /** Data saved by the first preview, before typed equipment, goals and measurements. */
 interface Legacy {
@@ -180,7 +180,7 @@ export function removeProfile(id: string) {
       profiles, activeId: s.activeId === id ? profiles[0]?.id ?? '' : s.activeId,
       sessions: not(s.sessions), oneRms: not(s.oneRms), runs: not(s.runs), routes: not(s.routes), rides: not(s.rides), ftps: not(s.ftps),
       measurements: not(s.measurements), goals: not(s.goals), courts: not(s.courts), checks: not(s.checks), tests: not(s.tests), matches: not(s.matches),
-      programs: omit(s.programs), drafts: omit(s.drafts), runPlans: omit(s.runPlans),
+      programs: omit(s.programs), light: omit(s.light), saved: not(s.saved), drafts: omit(s.drafts), runPlans: omit(s.runPlans), ridePlans: omit(s.ridePlans),
     };
   });
 }

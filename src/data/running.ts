@@ -10,6 +10,10 @@ export interface Step {
   ftp?: number;
   /** Running only: target range in seconds per km, quickest first. */
   pace?: [number, number];
+  /** Running only: timed at this person's long run pace, see planSteps. `secs` is the slowest they need. */
+  km?: number;
+  /** Running only: run at the pace the coach calls fast or steady, once it is known. */
+  aim?: 'fast' | 'steady';
   /** Counts towards the 20-minute power test. */
   test?: boolean;
 }
@@ -34,6 +38,14 @@ export interface RunPlan {
   name: string;
   intro: string;
   weeks: number;
+  /** The distance someone can run at the end. */
+  reach?: number;
+  /** Who it is for, in km run within the past 30 days. */
+  needs?: number;
+  /** For someone new to running or to the distance. */
+  gentle?: boolean;
+  /** A newer version of this plan. */
+  next?: string;
   sessions: RunSession[];
 }
 
@@ -75,6 +87,7 @@ const FIVE_K_NOTES = [
   'Final week. Rest well before the 5 km run.',
 ];
 
+/** This plan and the ten-week one below stay as they were, because saved runs name their sessions. */
 const fiveK: RunSession[] = FIVE_K.map(([reps, run, walk], i) => {
   const week = Math.floor(i / 3) + 1;
   const last = i === FIVE_K.length - 1;
@@ -114,10 +127,98 @@ const tenK: RunSession[] = TEN_K.flatMap(([easy, [reps, fast], long], w): RunSes
   ];
 });
 
-export const RUN_PLANS: RunPlan[] = [
-  { id: '5k', name: 'First steps to 5 km', weeks: 8, intro: 'For new runners. Three run and walk sessions a week until you can run 5 km.', sessions: fiveK },
-  { id: '10k', name: 'Your first 10 km', weeks: 10, intro: 'For when you can run for 25 to 30 minutes. One easy, one faster and one long run a week.', sessions: tenK },
+/** First steps to 5 km, with nine weeks so that no run is a big jump from the one before. The last run is 30 minutes plus time to finish the distance. */
+const FIVE_K_9: [number, number, number][] = [...FIVE_K.slice(0, 21), [1, 1440, 0], [1, 1560, 0], [1, 1680, 0], [1, 1800, 0], [1, 1200, 0], [1, 1800, 0]];
+const fiveK9: RunSession[] = FIVE_K_9.map(([reps, run, walk], i) => {
+  const week = Math.floor(i / 3) + 1;
+  const day = (i % 3) + 1;
+  const last = i === FIVE_K_9.length - 1;
+  return {
+    id: `5k9-${week}-${day}`, week, day,
+    title: last ? 'Run 5 km' : reps > 1 ? `${reps} runs of ${mins(run)}` : week === 9 && day === 2 ? `Easy ${mins(run)}` : `${mins(run)} non-stop`,
+    note: last ? 'Run for 30 minutes, then run or walk until you reach 5 km. Finish early when you get there, or add minutes if you need them.'
+      : week === 8 ? 'A few more minutes each time. Keep the pace easy enough to talk.' : week === 9 ? 'The last week. Keep both runs easy and rest the day before your 5 km.' : FIVE_K_NOTES[week - 1],
+    steps: last ? [warm, { label: 'Run', secs: 1800, kind: 'work' }, { label: 'Run or walk to 5 km', secs: 600, kind: 'work' }, cool] : [warm, ...intervals(reps, run, walk), cool],
+  };
+});
+
+const SLOWEST = 8 * MIN;
+const far = (km: number, label: string): Step[] => [warm, { label, secs: km * SLOWEST, km, kind: 'work' }, cool];
+const easyRun = (min: number): Step[] => [warm, { label: 'Easy run', secs: min * MIN, kind: 'work' }, cool];
+const JOG: Step[] = [warm, { label: 'Easy jog', secs: 6 * MIN, kind: 'easy' }];
+const repeats = (n: number, label: string, secs: number, rest: number, aim?: Step['aim']): Step[] => [...JOG, ...Array.from({ length: n }, (_, i): Step[] => [
+  { label: `${label} ${i + 1} of ${n}`, secs, kind: 'work', ...(aim ? { aim } : {}) }, ...(i < n - 1 ? [{ label: 'Easy jog', secs: rest, kind: 'rest' as const }] : []),
+]).flat(), cool];
+
+/** Blocks of five rounds: 30 seconds slow, 20 moderate and 10 fast, with two minutes between the blocks. */
+export const blocks102030 = (n: number): Step[] => Array.from({ length: n }, (_, b): Step[] => [
+  ...Array.from({ length: 5 }, (): Step[] => [{ label: 'Slow', secs: 30, kind: 'rest' }, { label: 'Moderate', secs: 20, kind: 'easy' }, { label: 'Fast', secs: 10, kind: 'work' }]).flat(),
+  ...(b < n - 1 ? [{ label: 'Walk or stand', secs: 2 * MIN, kind: 'rest' as const }] : []),
+]).flat();
+export const NOTE_102030 = 'Each minute is 30 seconds slow, 20 moderate and 10 fast. Run the fast part at about 8 tenths of your best.';
+
+/** [long run km, easy minutes, faster repeats, seconds each], for twelve weeks. */
+const TEN_K_12: [number, number, number, number][] = [
+  [5, 25, 5, 60], [5.5, 25, 6, 60], [6, 28, 5, 90], [4.5, 25, 4, 60], [6.5, 30, 5, 120], [7, 30, 6, 120],
+  [7.5, 32, 4, 180], [5.5, 28, 4, 120], [8, 32, 5, 180], [8.5, 32, 5, 180], [9.1, 32, 4, 180], [10, 20, 4, 60],
 ];
+const tenK12: RunSession[] = TEN_K_12.flatMap(([km, easy, n, secs], w): RunSession[] => {
+  const week = w + 1;
+  const last = week === TEN_K_12.length;
+  return [
+    { id: `10k12-${week}-1`, week, day: 1, title: `Easy ${easy} min`, note: 'Comfortable pace. You should be able to chat.', steps: easyRun(easy) },
+    { id: `10k12-${week}-2`, week, day: 2, title: `${n} faster runs of ${mins(secs)}`, note: 'Run the faster parts strongly but under control, not as a sprint.', type: 'lap', hard: true, steps: repeats(n, 'Faster', secs, 90) },
+    { id: `10k12-${week}-3`, week, day: 3, title: last ? 'Run 10 km' : `Long run ${km} km`, note: last ? 'Your full 10 km. Start slower than you want to, and walk whenever you need to.' : 'Slow and easy. Go by distance, and walk whenever you like.', steps: far(km, last ? 'Run 10 km' : 'Long run') },
+  ];
+});
+
+type Hard = [title: string, note: string, steps: Step[]];
+const tts = (n: number): Hard => [`10-20-30, ${n} blocks`, NOTE_102030, [...JOG, ...blocks102030(n), cool]];
+const fast = (n: number, min: number, rest: number): Hard => [`${n} fast runs of ${min} min`, 'Fast but even. The last one should look like the first.', repeats(n, 'Fast', min * MIN, rest, 'fast')];
+const steady = (n: number, min: number, rest: number): Hard => [`${n} steady runs of ${min} min`, 'Strong and even. You could say a few words, but not chat.', repeats(n, 'Steady', min * MIN, rest, 'steady')];
+/** One hard run, one easy run and one long run a week. */
+const quicker = (id: string, goal: number, rows: [Hard, number, number][]): RunSession[] => rows.flatMap(([[title, note, steps], easy, km], w): RunSession[] => {
+  const week = w + 1;
+  const last = week === rows.length;
+  return [
+    { id: `${id}-${week}-1`, week, day: 1, title, note, steps, type: 'lap', hard: true },
+    { id: `${id}-${week}-2`, week, day: 2, title: `Easy ${easy} min`, note: 'You should be able to chat the whole way.', steps: easyRun(easy) },
+    { id: `${id}-${week}-3`, week, day: 3, title: last ? `Run ${goal} km for time` : `Long run ${km} km`, ...(last ? { hard: true } : {}),
+      note: last ? 'Warm up well, start a little slower than you want to, and pick it up in the second half.' : 'Easy all the way. Go by distance.', steps: far(km, last ? `Run ${goal} km` : 'Long run') },
+  ];
+});
+const fast5 = quicker('fast5', 5, [
+  [tts(2), 25, 5], [fast(5, 2, 120), 25, 5.5], [tts(3), 30, 6], [tts(2), 25, 4.5],
+  [fast(4, 3, 120), 30, 6.5], [tts(4), 30, 7], [fast(5, 3, 120), 30, 7.5], [fast(4, 1, 90), 20, 5],
+]);
+const fast10 = quicker('fast10', 10, [
+  [steady(3, 6, 120), 30, 8], [tts(3), 30, 8.5], [steady(3, 8, 120), 35, 9], [tts(2), 30, 7], [fast(5, 3, 120), 35, 9.5],
+  [steady(2, 12, 180), 35, 10], [tts(4), 40, 11], [steady(3, 6, 120), 30, 8], [steady(3, 10, 120), 40, 12], [fast(4, 1, 90), 20, 10],
+]);
+
+/** Plans that are no longer offered. People who are on one can finish it or move to the new version. */
+const OLD_PLANS: RunPlan[] = [
+  { id: '5k', name: 'First steps to 5 km', weeks: 8, reach: 5, gentle: true, next: '5k9', intro: 'For new runners. Three run and walk sessions a week until you can run 5 km.', sessions: fiveK },
+  { id: '10k', name: 'Your first 10 km', weeks: 10, reach: 10, gentle: true, next: '10k12', intro: 'For when you can run for 25 to 30 minutes. One easy, one faster and one long run a week.', sessions: tenK },
+];
+export const RUN_PLANS: RunPlan[] = [
+  { id: '5k9', name: 'First steps to 5 km', weeks: 9, reach: 5, gentle: true, intro: 'For new runners. Three run and walk sessions a week until you can run 5 km. Leave a rest day between runs.', sessions: fiveK9 },
+  { id: '10k12', name: 'Your first 10 km', weeks: 12, reach: 10, needs: 5, gentle: true, intro: 'For when you have run 5 km. One easy, one faster and one long run a week.', sessions: tenK12 },
+  { id: 'fast5', name: 'Faster 5 km', weeks: 8, reach: 5, needs: 5, intro: 'For when you can run 5 km and want a better time. One hard, one easy and one long run a week.', sessions: fast5 },
+  { id: 'fast10', name: 'Faster 10 km', weeks: 10, reach: 10, needs: 8, intro: 'For when you run 8 km or more and want a better 10 km time. One hard, one easy and one long run a week.', sessions: fast10 },
+];
+
+/**
+ * Session ids that count as done after a run from the older version of a plan. The weeks are the same up to
+ * the last one, and the big day at the end stays the big day.
+ */
+export function countsAs(id: string): string[] {
+  const m = /^(5k|10k)-(\d+)-(\d)$/.exec(id);
+  if (!m) return [id];
+  const [, plan, week, day] = m;
+  const end = plan === '5k' ? '8-3' : '10-3';
+  return [id, `${plan === '5k' ? '5k9' : '10k12'}-${`${week}-${day}` === end ? (plan === '5k' ? '9-3' : '12-3') : `${week}-${day}`}`];
+}
 
 const LONG_PACE = 7 * MIN;
 
@@ -142,16 +243,16 @@ export function longPlan(goalKm: number): RunPlan {
       { id: `${id}-${week}-3`, week, day: 3, title: last ? `Run ${goal} km` : `Long run ${km} km`, note: `The timer allows 7 minutes per km. Go by distance: skip ahead if you finish sooner, or add minutes.`, steps: easy(km, last ? `Run ${goal} km` : 'Long run') },
     ];
   });
-  return { id, name: `Build up to ${goal} km`, weeks: longs.length, intro: 'For when you can already run 10 km. Two shorter runs and one long run a week.', sessions };
+  return { id, reach: goal, name: `Build up to ${goal} km`, weeks: longs.length, intro: 'For when you can already run 10 km. Two shorter runs and one long run a week.', sessions };
 }
 
 export function planById(id?: string): RunPlan | undefined {
   if (id?.startsWith('coach_')) return coachPlan(id);
   const long = /^long(\d+)$/.exec(id ?? '');
-  return long ? longPlan(Number(long[1])) : RUN_PLANS.find((p) => p.id === id);
+  return long ? longPlan(Number(long[1])) : [...RUN_PLANS, ...OLD_PLANS].find((p) => p.id === id);
 }
 
 /** The plan that leads towards a distance from what the person can run now. */
-export const planFor = (goalKm: number, nowKm: number) => (nowKm < 5 ? '5k' : goalKm <= 5 ? '5k' : nowKm < 10 || goalKm <= 10 ? '10k' : `long${Math.round(goalKm)}`);
+export const planFor = (goalKm: number, nowKm: number) => (nowKm < 5 ? '5k9' : goalKm <= 5 ? 'fast5' : nowKm < 10 || goalKm <= 10 ? '10k12' : `long${Math.round(goalKm)}`);
 
 export const totalSecs = (steps: Step[]) => steps.reduce((n, s) => n + s.secs, 0);

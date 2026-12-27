@@ -1,6 +1,9 @@
 import { WORKOUTS, workoutById, type Workout } from '../data/rides';
 import { longRunSession, type FitSession } from '../data/fitness';
-import { activities, fitFor, longPaceFor, weekStart } from './coach';
+import { planById } from '../data/running';
+import { activities, fitFor, weekStart } from './coach';
+import { ownRidePlan } from './rideplan';
+import { doneSessions, longPaceFor } from './runplan';
 import { isRace, phases, taperDays, type PhaseId } from './events';
 import { daysAgo, daysTo } from './planner';
 import type { MatchDay, State } from './types';
@@ -9,9 +12,18 @@ import type { MatchDay, State } from './types';
 const plus = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const inWeek = (at: string, monday: Date) => new Date(at) >= monday && new Date(at) < plus(monday, 7);
 
-/** The next main run or ride event, however far away. */
+/** A plan the person chose for this sport and hasn't finished. */
+function planLeads(state: State, profileId: string, sport: MatchDay['sport']): boolean {
+  if (sport === 'cycling') return !!ownRidePlan(state, profileId)?.next;
+  const plan = planById(state.runPlans[profileId]);
+  const done = doneSessions(state, profileId);
+  return !!plan?.sessions.some((x) => !done.has(x.id));
+}
+
+/** The next main run or ride event, however far away. Null when a chosen plan leads the way there. */
 export function nextRace(state: State, profileId: string, now = new Date()): MatchDay | null {
-  return state.matches.filter((m) => m.profileId === profileId && m.big && isRace(m.sport) && daysTo(m.date, now) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
+  const race = state.matches.filter((m) => m.profileId === profileId && m.big && isRace(m.sport) && daysTo(m.date, now) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
+  return race && !planLeads(state, profileId, race.sport) ? race : null;
 }
 
 /** A week with at least about two thirds of the sessions the person planned. */
@@ -26,21 +38,15 @@ function fullWeek(state: State, profileId: string, monday: Date): boolean {
 const weeksToTaper = (race: MatchDay, monday: Date) => Math.floor((daysTo(race.date, monday) - taperDays(race)) / 7);
 
 /**
- * Every fourth week is lighter, our own rule. Before an event the weeks are counted back from
- * the taper, otherwise after four full weeks in a row. It never follows weeks of little training.
+ * Every fourth week before an event has lighter runs and rides, counted back from the taper. It never
+ * follows weeks of little training. Our own rule. Strength has its own lighter weeks, see light.ts.
  */
 export function lighterWeek(state: State, profileId: string, now = new Date()): boolean {
   const monday = weekStart(now);
-  const full = (back: number) => fullWeek(state, profileId, plus(monday, -7 * back));
   const race = nextRace(state, profileId, now);
-  if (race) {
-    if (daysTo(race.date, now) <= taperDays(race)) return false;
-    const w = weeksToTaper(race, monday);
-    if (w <= 40) return w > 0 && w % 4 === 0 && full(1) && full(2);
-  }
-  let streak = 0;
-  while (streak < 60 && full(streak + 1)) streak++;
-  return streak % 5 === 4;
+  if (!race || daysTo(race.date, now) <= taperDays(race)) return false;
+  const w = weeksToTaper(race, monday);
+  return w > 0 && w % 4 === 0 && [1, 2].every((back) => fullWeek(state, profileId, plus(monday, -7 * back)));
 }
 
 /** Longest training run worth doing for an event, in km. Our own figures, below the race distance for long events. */

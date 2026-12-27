@@ -1,5 +1,6 @@
 import { planById } from '../data/running';
 import { isFresh, predict, recentFive } from './runcoach';
+import { doneSessions } from './runplan';
 import type { EventSport, MatchDay, State } from './types';
 
 export const isRace = (x: EventSport): x is 'running' | 'cycling' => x === 'running' || x === 'cycling';
@@ -38,7 +39,7 @@ export function forecast(state: State, profileId: string, km?: number, now = new
 export function planFit(state: State, profileId: string, daysLeft: number): { left: number; aWeek: number; name: string } | null {
   const plan = planById(state.runPlans[profileId]);
   if (!plan) return null;
-  const done = new Set(state.runs.filter((r) => r.profileId === profileId).map((r) => r.planSession));
+  const done = doneSessions(state, profileId);
   const left = plan.sessions.filter((x) => !done.has(x.id)).length;
   return left ? { left, name: plan.name, aWeek: Math.ceil(left / Math.max(1, daysLeft / 7)) } : null;
 }

@@ -283,8 +283,8 @@ describe('goals', () => {
     expect(progress(g, 9)).toBe(1);
   });
   it('picks and builds running plans', () => {
-    expect(planFor(21, 0)).toBe('5k');
-    expect(planFor(21, 6)).toBe('10k');
+    expect(planFor(21, 0)).toBe('5k9');
+    expect(planFor(21, 6)).toBe('10k12');
     expect(planFor(21, 10)).toBe('long21');
     for (const km of [11, 21, 42]) {
       const p = planById(`long${km}`)!;

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { coneSteps, COURTS, DRILLS, eightPath, eightSteps, lengthOf, lineSteps, lineTotal, linesOn } from '../src/data/field';
 import { fitSessions, hillSteps } from '../src/data/fitness';
-import { planById, totalSecs } from '../src/data/running';
+import { planById, RUN_PLANS, totalSecs } from '../src/data/running';
 import { calcHistory, caliperFat, fatSource, weeklyPace } from '../src/logic/body';
-import { longPaceFor, nextRun } from '../src/logic/coach';
+import { nextRun } from '../src/logic/coach';
 import { cutEnd, fillIn, forWatch, heightOf, LOOP_GAP, metresOf, packPlan, pixelOf } from '../src/logic/planroute';
 import { coachId, coachPlan, feedback, longPace, nextLevelAt, paceHint, paceRange, paces, predict, runLevel, startLong, vo2From12 } from '../src/logic/runcoach';
 import { mergeShots, readShot, shotDate, type Word } from '../src/logic/shot';
+import { choosePlan, doneSessions, longestLately, longPaceFor, pacesFor, planSteps, repeatWeek } from '../src/logic/runplan';
 import { typeOf } from '../src/logic/runtype';
 import { emptyState, parseState } from '../src/logic/store';
 import { addFix, climbOf, metresBetween, newTrack, packRoute, readGpx, recentPace, splitsOf, unpackRoute, writeGpx, type Fix, type Track } from '../src/logic/track';
@@ -288,5 +289,61 @@ describe('field runs', () => {
   it('gives older records a field size', () => {
     const { field: _, ...settings } = emptyState().settings;
     expect(parseState(JSON.stringify({ ...emptyState(), settings: { ...settings, map: true } }))!.settings).toMatchObject({ map: true, field: { length: 100, width: 70 } });
+  });
+});
+
+describe('5 km and 10 km plans', () => {
+  const run = (planSession: string, day: number, more: Partial<Run> = {}): Run => ({ id: planSession, profileId: 'p', at: new Date(2026, 9, day, 8).toISOString(), secs: 1800, planSession, ...more });
+  it('never lets a long run grow by more than a tenth', () => {
+    for (const id of ['10k12', 'fast5', 'fast10']) {
+      const plan = planById(id)!;
+      const longs = plan.sessions.filter((x) => x.day === 3).map((x) => x.steps.find((y) => y.km)!.km!);
+      expect(longs).toHaveLength(plan.weeks);
+      longs.slice(1).forEach((km, i) => expect(km, `${id} week ${i + 2}`).toBeLessThanOrEqual(Math.max(...longs.slice(0, i + 1)) * 1.1 + 1e-9));
+      expect(longs[0]).toBe(plan.needs);
+      for (const w of longs.keys()) expect(plan.sessions.filter((x) => x.week === w + 1 && x.hard && !/time$/.test(x.title))).toHaveLength(1);
+    }
+  });
+  it('keeps the beginner plan gentle to the end', () => {
+    const work = planById('5k9')!.sessions.map((x) => x.steps.filter((y) => y.kind === 'work').reduce((n, y) => n + y.secs, 0) / 60);
+    expect(work.slice(-6)).toEqual([24, 26, 28, 30, 20, 40]);
+  });
+  it('still knows the runs from the old plans', () => {
+    expect(planById('5k')!.sessions.find((x) => x.id === '5k-8-3')!.title).toBe('Run 5 km');
+    expect(planById('10k')!.sessions).toHaveLength(30);
+    expect(RUN_PLANS.map((p) => p.id)).toEqual(['5k9', '10k12', 'fast5', 'fast10']);
+  });
+  it('places someone from the old plan in the longer one, without changing their runs', () => {
+    const runs = [1, 2, 3].flatMap((w) => [1, 2, 3].map((d) => run(`10k-${w}-${d}`, w * 7 + d)));
+    const s = state({ runs, runPlans: { p: '10k' } });
+    const moved = { ...s, ...choosePlan(s, 'p', '10k12') };
+    expect(moved.runs).toEqual(runs);
+    expect(nextRun(moved, 'p', new Date(2026, 11, 1))!.id).toBe('10k12-4-1');
+    expect(doneSessions(state({ runs: [run('5k-8-3', 1), run('5k-8-2', 2)] }), 'p')).toEqual(new Set(['5k-8-3', '5k9-9-3', '5k-8-2', '5k9-8-2']));
+  });
+  it('opens a week again and keeps its runs in the history', () => {
+    const s = state({ runs: [run('5k9-1-1', 1), run('5k9-1-2', 3), run('5k9-1-3', 5), run('5k9-2-1', 8)], runPlans: { p: '5k9' } });
+    const back = { ...s, ...repeatWeek(s, 'p', planById('5k9')!, 1) };
+    expect(back.runs).toHaveLength(4);
+    expect(nextRun(back, 'p', new Date(2026, 11, 1))!.id).toBe('5k9-1-1');
+    expect([...doneSessions(back, 'p')]).toEqual(['5k9-2-1']);
+    expect(typeOf(back.runs[0])).toBe('long');
+  });
+  it('starts a finished plan again', () => {
+    const s = state({ runs: planById('fast5')!.sessions.map((x, i) => run(x.id, i + 1)), runPlans: {} });
+    expect(doneSessions({ ...s, ...choosePlan(s, 'p', 'fast5') }, 'p').size).toBe(0);
+  });
+  it('fits distances and paces to the person', () => {
+    const steps = planById('fast5')!.sessions.find((x) => x.id === 'fast5-2-1')!.steps;
+    expect(planSteps(steps, state(), 'p')).toEqual(steps);
+    const s = state({ runs: [run('x', 1, { km: 5, secs: 1500 })] });
+    const p = pacesFor(s, 'p')!;
+    expect(p.from).toBe('five');
+    expect(p.of.easy[0]).toBeCloseTo(360, 5);
+    expect(planSteps(steps, s, 'p').find((x) => x.aim)!.pace).toEqual(p.of.fast);
+    const long = planById('fast5')!.sessions.find((x) => x.id === 'fast5-1-3')!.steps;
+    expect(planSteps(long, state(), 'p').find((x) => x.km)!.secs).toBe(2400);
+    expect(planSteps(long, s, 'p').find((x) => x.km)!.secs).toBeCloseTo(5 * longPaceFor(s, 'p').pace[1], -2);
+    expect(longestLately(s, 'p', new Date(2026, 9, 20))).toBe(5);
   });
 });

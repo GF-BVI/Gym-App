@@ -65,7 +65,7 @@ export function Progress() {
             {sessions.length > 0 && <section><h2>Workout history</h2>{[...sessions].reverse().map((x) => (
               <details key={x.id} className="entry"><summary><span>{x.name}</span><small>{fmtDate(x.at)}{sessionVolume(x) ? `, ${Math.round(sessionVolume(x)).toLocaleString()} kg` : ''}</small></summary>
                 {x.items.map((i) => <p key={i.exerciseId}><b>{exerciseById.get(i.exerciseId)?.name ?? i.exerciseId}</b><br />{doneSets(i.log).map((l) => `${loadWords(l)}${l.reps}`).join(', ')}</p>)}
-                <p className="row"><a href={`#session-${x.id}`}>Change</a><Del k="sessions" rid={x.id} /></p>
+                <p className="row"><a href={`#lifted-${x.id}`}>Change</a><Del k="sessions" rid={x.id} /></p>
               </details>))}</section>}
           </>
         )}

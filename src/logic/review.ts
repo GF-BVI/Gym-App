@@ -87,7 +87,7 @@ export function weekReview(state: State, profileId: string, week: Date, now = ne
     else if (b > a * 1.01) better.push(`${e.name}: estimated max up from ${tidy(Math.round(a))} to ${tidy(Math.round(b))} kg.`);
     else {
       // Three sessions in a row without beating what came before them.
-      const past = sessionsWith(now2, profileId, id);
+      const past = sessionsWith(now2, profileId, id).filter((x) => !x.light);
       const start = past.at(-3);
       const base = past.length >= 5 && start ? until(new Date(start.at)) : null;
       const top = base && bestSet(base, profileId, id);
@@ -110,6 +110,8 @@ export function weekReview(state: State, profileId: string, week: Date, now = ne
   }
 
   const next: string[] = [];
+  const lighter = done.some((x) => x.light);
+  if (lighter) next.push('This was a lighter week for strength, so fewer sets and less weight were the plan.');
   const checks = state.checks.filter((c) => c.profileId === profileId && between(c.at, from, to));
   const sore = [...new Set(checks.flatMap((c) => (c.pain ? [c.pain.toLowerCase()] : [])))];
   if (sore.length) next.push(`You reported pain (${sore.join(', ')}). Leave out what hurts, and see a physiotherapist or doctor if it lasts.`);
@@ -121,15 +123,15 @@ export function weekReview(state: State, profileId: string, week: Date, now = ne
   // Four weeks that each went up, this one included.
   const loads = [3, 2, 1, 0].map((w) => sum(all.filter((a) => between(a.at, plus(from, -7 * w), plus(from, 7 - 7 * w)))));
   if (over && check?.level !== 'high' && loads[0] > 0 && loads.every((l, i) => !i || l > loads[i - 1])) next.push('Your load has gone up every week for a month. Plan an easier week, with about a third less.');
-  if (stuck.length) next.push(`For ${stuck.length === 1 ? 'the exercise that is' : 'exercises that are'} stuck, take about 10% off the weight and build up again, or swap in a similar exercise under Edit program.`);
+  if (stuck.length && !lighter) next.push(`For ${stuck.length === 1 ? 'the exercise that is' : 'exercises that are'} stuck, take about 10% off the weight and build up again, or swap in a similar exercise under Edit program.`);
   if (over && mine.length) {
     if (strength < p.days) next.push(`You did ${strength} of ${p.days} strength days. If that happens often, choose fewer days in your profile so that the program fits your week.`);
     if (p.fitDays && fitness < p.fitDays) next.push(`You did ${fitness} of ${p.fitDays} fitness days. An easy 30 minutes counts.`);
   }
   const volume = doneVolume(done);
   // After missed days the advice above comes first.
-  // A lighter week has fewer sets on purpose.
-  if (over && growing(p) && strength >= p.days && !done.some((x) => x.ease)) {
+  // An eased week has fewer sets on purpose.
+  if (over && !lighter && growing(p) && strength >= p.days && !done.some((x) => x.ease)) {
     const low = belowTarget(volume, p.level);
     if (low.length) next.push(`Below your weekly sets for building muscle: ${low.map((m) => `${GROUP_NAMES[m].toLowerCase()} ${tidy(volume[m])} of ${setTarget(m, p.level)}`).join(', ')}. Check the sets per muscle under Strength.`);
   }

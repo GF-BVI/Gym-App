@@ -34,9 +34,35 @@ function plain(d: Uint8ClampedArray): Uint8ClampedArray {
   return out;
 }
 
+/** Rubs out the thin ruled lines of a table, which otherwise hide single digits from the reader. Changes the pixels in place. */
+export function dropLines(d: Uint8ClampedArray, w: number, h: number): void {
+  const dark = new Uint8Array(w * h);
+  for (let i = 0; i < dark.length; i++) dark[i] = d[i * 4] < 205 ? 1 : 0;
+  const gone = new Uint8Array(w * h);
+  /** Marks runs of dark pixels at least `long` long, where the dark is at most `thin` deep the other way. */
+  const sweep = (rows: number, cols: number, at: (r: number, c: number) => number, long: number, thin: number) => {
+    const depth = (r: number, c: number) => {
+      let n = 1;
+      for (let i = r - 1; i >= 0 && n <= thin && dark[at(i, c)]; i--) n++;
+      for (let i = r + 1; i < rows && n <= thin && dark[at(i, c)]; i++) n++;
+      return n;
+    };
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        if (!dark[at(r, c)]) continue;
+        const from = c;
+        while (c < cols && dark[at(r, c)]) c++;
+        if (c - from >= long) for (let i = from; i < c; i++) if (depth(r, i) <= thin) gone[at(r, i)] = 1;
+      }
+  };
+  sweep(h, w, (r, c) => r * w + c, Math.round(w / 14), 6);
+  sweep(w, h, (r, c) => c * w + r, Math.round(w / 38), 6);
+  for (let i = 0; i < gone.length; i++) if (gone[i]) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
+}
+
 /** Reads the text in a picture on the phone itself. The reader's files come from the app's own address, and the picture goes nowhere.
- *  Each picture is read twice, because coloured headers and grey cards need different preparation. Returns both readings. */
-export async function readPicture(file: Blob, onProgress: (share: number) => void): Promise<Word[][][]> {
+ *  Each picture is read twice, because coloured headers and grey cards need different preparation. Returns both readings. `page` suits pages and tables, which lose single digits otherwise. */
+export async function readPicture(file: Blob, onProgress: (share: number) => void, page = false): Promise<Word[][][]> {
   const pic = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const k = Math.min(2, Math.max(1, 1080 / pic.width));
   const c = document.createElement('canvas');
@@ -47,6 +73,7 @@ export async function readPicture(file: Blob, onProgress: (share: number) => voi
   pic.close();
   const img = g.getImageData(0, 0, c.width, c.height);
   const readings = [plain(img.data), evenOut(img.data, c.width, c.height)];
+  if (page) for (const pixels of readings) dropLines(pixels, c.width, c.height);
 
   const { createWorker, PSM } = await import('tesseract.js');
   const base = new URL('ocr', document.baseURI).href;
@@ -56,7 +83,7 @@ export async function readPicture(file: Blob, onProgress: (share: number) => voi
     logger: (m) => { if (m.status === 'recognizing text') onProgress((pass + m.progress) / readings.length); },
   });
   try {
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+    await worker.setParameters({ tessedit_pageseg_mode: page ? PSM.AUTO : PSM.SPARSE_TEXT });
     const out: Word[][][] = [];
     for (const pixels of readings) {
       img.data.set(pixels);

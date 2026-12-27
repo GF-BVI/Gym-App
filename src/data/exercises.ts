@@ -6,7 +6,7 @@ export type Category = 'bodyweight' | 'free' | 'machine';
 export type Pattern =
   | 'squat' | 'hinge' | 'lunge' | 'hpush' | 'vpush' | 'hpull' | 'vpull'
   | 'quads' | 'hams' | 'calves' | 'sidedelt' | 'reardelt' | 'chest' | 'biceps' | 'triceps' | 'core' | 'cardio' | 'hips'
-  | 'power' | 'lateral' | 'rotation' | 'cuff' | 'forearm';
+  | 'power' | 'lateral' | 'rotation' | 'cuff' | 'forearm' | 'traps';
 export type LoadType = 'barbell' | 'dumbbell' | 'kettlebell' | 'machine' | 'body' | 'time';
 
 export interface Exercise {
@@ -220,10 +220,74 @@ export const EXERCISES: Exercise[] = [
     ['Sit facing the low pulley with your forearms on your thighs, palms down.', 'Lift the backs of your hands towards you.', 'Lower for three seconds. Use the lightest plate.'], 'Lifting your forearms off your thighs.'),
   x('back-extension', 'Back extension', 'machine', [['backext']], 'hinge', 'Lower back, Glutes, Hamstrings', 'body', 'backExt', 1,
     ['Set the pad just below your hip bones.', 'Fold at the hips with a flat back.', 'Rise until your body is straight.'], 'Bending backwards past straight.'),
+
+  // For published programs. The trainer doesn't pick these by itself, see EXTRA.
+  x('bird-dog', 'Bird dog hold', 'bodyweight', [], 'core', 'Core, Glutes, Back', 'time', 'birdDog', 1,
+    ['Kneel with your hands under your shoulders and your knees under your hips.', 'Reach one leg back and the opposite arm forward.', 'Hold still with a flat back, then change sides. Count the seconds per side.'], 'Twisting the hips or arching the lower back.'),
+  x('bent-leg-hold', 'Bent-leg raise hold', 'bodyweight', [], 'core', 'Abs, Hip flexors', 'time', 'legHold', 1,
+    ['Lie on your back with hips and knees bent to a right angle.', 'Tighten your stomach and slowly straighten your legs a little.', 'Hold at a point where your lower back stays still.'], 'The lower back lifting off the floor.'),
+  x('leg-tuck-twist', 'Seated leg tuck and twist', 'bodyweight', [], 'core', 'Abs, Obliques', 'body', 'tuckTwist', 2,
+    ['Sit, lean back and put your hands on the floor behind you.', 'Lift your straight legs just off the floor.', 'Pull your knees towards one shoulder, straighten, then change sides.'], 'Letting your feet drop between reps.'),
+  x('sumo-squat', 'Sumo squat', 'free', [['dumbbells', 'kettlebell']], 'squat', 'Glutes, Quads, Inner thighs', 'dumbbell', 'sumo', 1,
+    ['Stand wider than your shoulders with your toes turned out.', 'Hold the weight in front of you with straight arms.', 'Squat until your thighs are level, keep your knees over your toes, and stand up.'], 'Knees falling inward.'),
+  x('chin-up', 'Chin-up', 'bodyweight', [['pullupbar']], 'vpull', 'Lats, Biceps', 'body', 'pullup', 3,
+    ['Hold the bar at shoulder width with your palms facing you.', 'Pull your elbows down towards your ribs.', 'Get your chin over the bar and lower with control.'], 'Swinging or cutting the bottom short.'),
+  x('hammer-curl', 'Hammer curl', 'free', [['dumbbells']], 'biceps', 'Biceps, Forearms', 'dumbbell', 'curlDb', 1,
+    ['Stand tall with your palms facing each other.', 'Bend your elbows without moving them forward.', 'Lower slowly until your arms are straight.'], 'Swinging the weights up.'),
+  x('close-grip-bench', 'Close-grip bench press', 'free', [['barbell'], BENCH, ['rack']], 'triceps', 'Triceps, Chest', 'barbell', 'benchBar', 2,
+    ['Hold the bar at about shoulder width.', 'Lower it to your lower chest with your elbows close to your sides.', 'Press up until your arms are straight.'], 'Hands so close that your wrists bend.'),
+  x('burpee', 'Burpee', 'bodyweight', [], 'cardio', 'Whole body', 'body', 'burpee', 2,
+    ['Squat down, put your hands on the floor and step or jump your feet back.', 'Bring your feet back to your hands.', 'Jump up with your arms overhead and land softly.'], 'Letting the hips sag when your feet go back.'),
+  x('wall-sit', 'Wall sit', 'bodyweight', [], 'quads', 'Quads, Glutes', 'time', 'wallSit', 1,
+    ['Lean your back flat against a wall.', 'Slide down until your thighs are about level with the floor.', 'Keep your knees over your ankles and breathe.'], 'Pushing on your thighs with your hands.'),
+  x('db-shrug', 'Dumbbell shrug', 'free', [['dumbbells', 'barbell']], 'traps', 'Upper traps', 'dumbbell', 'shrug', 1,
+    ['Stand tall with a weight in each hand and straight arms.', 'Lift your shoulders straight up towards your ears.', 'Pause for a second and lower slowly.'], 'Rolling your shoulders or bending your elbows.'),
+  x('seated-calf', 'Seated dumbbell calf raise', 'free', [['dumbbells']], 'calves', 'Calves', 'dumbbell', 'seatedCalf', 1,
+    ['Sit with a weight on top of each knee and your feet flat.', 'Push up onto your toes as high as you can and pause.', 'Lower your heels slowly. Put your toes on a low step to go deeper.'], 'Bouncing through quick half reps.'),
+  x('triceps-kickback', 'Dumbbell triceps kickback', 'free', [['dumbbells']], 'triceps', 'Triceps', 'dumbbell', 'kickback', 1,
+    ['Lean forward with a flat back and your upper arms along your sides.', 'Straighten your elbows until your arms are in line with your body.', 'Bend them again slowly and keep your upper arms still.'], 'Swinging the whole arm.'),
+  x('skullcrusher', 'Lying triceps extension', 'free', [['ezbar', 'barbell'], BENCH], 'triceps', 'Triceps', 'barbell', 'skull', 2,
+    ['Lie on a bench and hold the bar above your shoulders.', 'Bend only your elbows and lower the bar towards the top of your head.', 'Straighten your arms and keep your elbows pointing up.'], 'Elbows drifting apart or going too heavy. The bar is close to your face.'),
+  x('upright-row', 'Dumbbell upright row', 'free', [['dumbbells']], 'sidedelt', 'Side shoulders, Upper traps', 'dumbbell', 'uprightRow', 2,
+    ['Hold the weights in front of your thighs.', 'Lift your elbows out and up until they are at shoulder height.', 'Lower slowly.'], 'Pulling higher than the shoulders, or carrying on when your shoulder pinches.'),
+  x('front-raise', 'Dumbbell front raise', 'free', [['dumbbells']], 'sidedelt', 'Front shoulders', 'dumbbell', 'frontRaise', 1,
+    ['Stand tall with the weights in front of your thighs.', 'Lift them forward with almost straight arms to shoulder height.', 'Lower slowly.'], 'Leaning back to swing the weights up.'),
+  x('incline-bench', 'Incline barbell bench press', 'free', [['barbell'], ['adjbench'], ['rack']], 'hpush', 'Upper chest, Shoulders, Triceps', 'barbell', 'inclineBar', 2,
+    ['Set the bench to about 30 degrees.', 'Lower the bar to your upper chest with control.', 'Press up until your arms are straight.'], 'Lifting your hips off the bench.'),
+  x('db-wrist-curl', 'Dumbbell wrist curl', 'free', [['dumbbells']], 'forearm', 'Forearms', 'dumbbell', 'wrist', 1,
+    ['Rest your forearm on your thigh with your palm facing up.', 'Curl your hand up towards you.', 'Lower slowly.'], 'Lifting the forearm off your thigh.'),
+  x('static-hold', 'Standing weight hold', 'free', [['dumbbells', 'barbell', 'kettlebell']], 'forearm', 'Forearms, Upper traps', 'time', 'hold', 1,
+    ['Stand tall with a heavy weight in each hand, or a barbell.', 'Keep your shoulders back and your grip tight.', 'Hold until your grip starts to slip, then put it down safely.'], 'Leaning back or shrugging.'),
+  x('db-hip-thrust', 'Dumbbell hip thrust', 'free', [['dumbbells'], BENCH], 'hinge', 'Glutes', 'dumbbell', 'hipThrustDb', 1,
+    ['Rest your upper back on the edge of a bench with the weight on your hips.', 'Push through your heels until your hips are level with your knees.', 'Squeeze your glutes, then lower slowly.'], 'Arching the lower back at the top.'),
+  x('db-deadlift', 'Dumbbell deadlift', 'free', [['dumbbells']], 'hinge', 'Glutes, Hamstrings, Back', 'dumbbell', 'deadliftDb', 1,
+    ['Stand between or just behind the weights.', 'Bend your hips and knees, keep your back flat and grip the weights.', 'Push the floor away and stand tall.'], 'Rounding your back.'),
+  x('straight-arm-pulldown', 'Straight-arm pulldown', 'machine', [['latpulldown', 'cabletower']], 'vpull', 'Lats', 'machine', 'straightArm', 1,
+    ['Stand facing the high pulley and hold the bar with straight arms.', 'Pull the bar down to your thighs without bending your elbows.', 'Let it rise slowly to eye height.'], 'Turning it into a triceps pushdown.'),
+  x('side-leg-raise', 'Side leg raise', 'bodyweight', [], 'hips', 'Outer hips', 'body', 'sideLeg', 1,
+    ['Stand tall behind a chair and hold on lightly.', 'Lift one leg out to the side with your toes facing forward.', 'Hold for a second and lower slowly. Count reps per leg.'], 'Leaning over to lift the leg higher.'),
+  x('back-leg-raise', 'Back leg raise', 'bodyweight', [], 'hinge', 'Glutes, Hamstrings', 'body', 'backLeg', 1,
+    ['Stand tall behind a chair and hold on lightly.', 'Lift one leg straight back without bending the knee.', 'Hold for a second and lower slowly. Count reps per leg.'], 'Leaning forward or arching the lower back.'),
+  x('spider-curl', 'Spider curl', 'free', [['dumbbells'], ['adjbench']], 'biceps', 'Biceps', 'dumbbell', 'spiderCurl', 1,
+    ['Lie chest down on a bench set to about 45 degrees and let your arms hang.', 'Curl the weights up without moving your upper arms.', 'Lower until your arms are straight.'], 'Swinging your elbows back or lifting your chest off the bench.'),
+  x('concentration-curl', 'Concentration curl', 'free', [['dumbbells']], 'biceps', 'Biceps', 'dumbbell', 'concentration', 1,
+    ['Sit down and rest the back of your upper arm against your inner thigh.', 'Curl the weight towards your shoulder.', 'Lower slowly until your arm is straight. Count reps per arm.'], 'Leaning back to help the weight up.'),
+  x('drag-curl', 'Drag curl', 'free', [['barbell', 'ezbar']], 'biceps', 'Biceps', 'barbell', 'dragCurl', 2,
+    ['Hold the bar against your thighs with your palms facing forward.', 'Pull your elbows back and slide the bar up along your body.', 'Stop at your lower chest and lower along the same path.'], 'Letting the bar drift forward, which turns it into a normal curl.'),
+  x('rope-hammer-curl', 'Rope hammer curl', 'machine', [['cabletower', 'cablerow']], 'biceps', 'Biceps, Forearms', 'machine', 'cableCurl', 1,
+    ['Fix a rope to the low pulley and hold it with your palms facing each other.', 'Keep your elbows at your sides and curl up.', 'Lower slowly until your arms are straight.'], 'Leaning back as the weight gets heavy.'),
+  x('incline-row', 'Incline dumbbell row', 'free', [['dumbbells'], ['adjbench']], 'hpull', 'Upper back, Lats, Biceps', 'dumbbell', 'inclineRow', 1,
+    ['Lie chest down on a bench set to about 45 degrees with your arms hanging.', 'Pull your elbows back and squeeze your shoulder blades together.', 'Lower until your arms are straight.'], 'Lifting your chest off the bench to start the pull.'),
+  x('low-cable-fly', 'Low cable fly', 'machine', [['cabletower', 'cablerow']], 'chest', 'Upper chest, Chest', 'machine', 'lowFly', 1,
+    ['Stand with your side or back to the low pulley and a slight bend in your elbow.', 'Bring your hand up and across to chest height.', 'Lower slowly until you feel a light stretch. With one pulley, train one arm at a time.'], 'Bending the elbow more and more, which turns it into a press.'),
 ];
 
 export const exerciseById = new Map(EXERCISES.map((e) => [e.id, e]));
 
+/** In the library and in published programs, but never picked by the trainer. */
+export const EXTRA = new Set(['bird-dog', 'bent-leg-hold', 'leg-tuck-twist', 'sumo-squat', 'chin-up', 'hammer-curl', 'close-grip-bench', 'burpee', 'wall-sit', 'side-leg-raise', 'back-leg-raise',
+  'db-shrug', 'seated-calf', 'triceps-kickback', 'skullcrusher', 'upright-row', 'front-raise', 'incline-bench', 'db-wrist-curl', 'static-hold', 'db-hip-thrust', 'db-deadlift', 'straight-arm-pulldown',
+  'spider-curl', 'concentration-curl', 'drag-curl', 'rope-hammer-curl', 'incline-row', 'low-cable-fly']);
 /** Muscles a person can choose for an exercise of their own, with the pattern that sets its reps. */
 export const OWN_MUSCLES: Record<string, Pattern> = { Chest: 'chest', 'Upper back': 'reardelt', Lats: 'hpull', Shoulders: 'sidedelt', Biceps: 'biceps', Triceps: 'triceps', Quads: 'quads', Hamstrings: 'hams', Glutes: 'hips', Calves: 'calves', Core: 'core', Forearms: 'forearm' };
 export const isOwn = (id: string) => id.startsWith('own-');

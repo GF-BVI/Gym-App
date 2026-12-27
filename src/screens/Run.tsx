@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { SOURCES } from '../data/benchmarks';
 import type { FitSession } from '../data/fitness';
-import { planById, planFor, RUN_PLANS, totalSecs, type RunSession, type Step } from '../data/running';
+import { planById, planFor, RUN_PLANS, totalSecs, type RunPlan, type RunSession, type Step } from '../data/running';
 import { ZONES } from '../data/zones';
-import { fitById, fitFor, longPaceFor, nextFit, nextRun, weekStart } from '../logic/coach';
+import { fitById, fitFor, nextFit, nextRun, weekStart } from '../logic/coach';
 import { currentFor } from '../logic/goals';
 import { heartRange } from '../logic/heart';
 import { dateKey, dayPlan, sportsOf } from '../logic/planner';
 import { feedback, LONG_SLOWEST, paceRange, readCoachId, runLevel } from '../logic/runcoach';
+import { choosePlan, doneSessions, lastWeek, longestLately, longPaceFor, planSteps, repeatWeek } from '../logic/runplan';
 import { RUN_TYPES, sessionType, typeName, typeOf } from '../logic/runtype';
 import { didSaveFail, getState, update, useProfile, useStore } from '../logic/store';
 import { fromTrack, unpackRoute, type Track } from '../logic/track';
@@ -136,7 +137,7 @@ export function RunScreen() {
   const setKind = (k: RunType) => { lastKind = k; setKindState(k); setAll(false); };
   const plan = planById(s.runPlans[me.id]);
   const mine = runsOf(s, me.id);
-  const done = new Set(mine.map((r) => r.planSession));
+  const done = doneSessions(s, me.id);
   const next = nextRun(s, me.id);
   const court = sportsOf(me).some((x) => x !== 'golf');
   const fits = fitFor(s, me.id).filter((f) => !f.court || court);
@@ -144,12 +145,19 @@ export function RunScreen() {
   const finished = plan && !next;
   const goal = s.goals.find((g) => g.profileId === me.id && g.kind === 'distance');
   const longest = goal ? currentFor(s, me.id, 'distance', goal) ?? 0 : 0;
-  const forGoal = goal && (longest < goal.target || !plan) ? planFor(goal.target, Math.max(longest, finished ? (plan.id === '5k' ? 5 : 10) : 0)) : undefined;
+  // A time goal gets its plan once the distance itself is no problem.
+  const lately = longestLately(s, me.id);
+  const wants = (k: 'five' | 'ten') => s.goals.some((g) => g.profileId === me.id && g.kind === k);
+  const timed = wants('ten') && lately >= 8 ? 'fast10' : wants('five') && lately >= 5 ? 'fast5' : undefined;
+  const newer = plan?.next && next ? planById(plan.next) : undefined;
+  const at = newer?.sessions.find((x) => !done.has(x.id));
+  const forGoal = goal && (longest < goal.target || !plan) ? planFor(goal.target, Math.max(longest, finished ? plan.reach ?? 10 : 0)) : timed;
   const plans = [...RUN_PLANS, ...(goal && goal.target > 10 ? [planById(`long${Math.round(goal.target)}`)!] : [])].sort((a, b) => Number(b.id === forGoal) - Number(a.id === forGoal));
   const week = mine.filter((r) => new Date(r.at) >= weekStart(new Date()));
   const weekKm = week.reduce((n, r) => n + (r.km ?? 0), 0);
   const usual = usualPace(mine);
-  const run = next && next.steps.filter((x) => x.kind === 'work').reduce((n, x) => n + x.secs, 0);
+  const nextSteps = next ? planSteps(next.steps, s, me.id) : [];
+  const run = next && sessionType(next) === 'long' && nextSteps.filter((x) => x.kind === 'work').reduce((n, x) => n + x.secs, 0);
   const ofKind = mine.filter((r) => typeOf(r) === kind);
   const kindWeek = ofKind.filter((r) => new Date(r.at) >= weekStart(new Date()));
   const far = ofKind.filter((r) => r.km);
@@ -183,8 +191,14 @@ export function RunScreen() {
         {plan && next && (
           <a className="suggest run" href={`#timer-run-${next.id}`}>
             <small>Next in your plan, week {next.week} of {plan.weeks}</small><b>{next.title}</b>
-            <span>{Math.round(totalSecs(next.steps) / 60)} min with warm-up{usual && run && !next.test && !/ km/.test(next.title) ? `, running about ${oneDp(run / usual)} km at your usual pace` : ''}. {next.note}</span>
+            <span>{Math.round(totalSecs(nextSteps) / 60)} min with warm-up{usual && run && !next.test && !/ km/.test(next.title) ? `, running about ${oneDp(run / usual)} km at your usual pace` : ''}. {next.note}</span>
           </a>
+        )}
+        {plan && newer && at && (
+          <div className="note">
+            <p><b>There is a gentler version of this plan.</b> It takes {newer.weeks} weeks instead of {plan.weeks}, because some of the last runs grew too fast. The runs you did count, so you go on at week {at.week}, run {at.day}.</p>
+            <button onClick={() => update((x) => choosePlan(x, me.id, newer.id))}>Move to the {newer.weeks}-week plan</button>
+          </div>
         )}
         {finished && <p className="note">You finished {plan.name}. {coachRun ? <a href="#coach">Let your coach build the next one</a> : 'Pick what comes next below, or ask your running coach.'}</p>}
         <nav className="tiles" aria-label="Running tools">
@@ -198,7 +212,7 @@ export function RunScreen() {
           <p>{RUN_TYPES.find(([k]) => k === kind)![2]}</p>
           <p><b>{kindWeek.length} this week</b>{kindWeek.some((r) => r.km) ? `, ${oneDp(kindWeek.reduce((n, r) => n + (r.km ?? 0), 0))} km` : ''}{bestRun && <>. {bestName}: <a href={`#run-${bestRun.id}`}>{bestWords(bestRun)}</a></>}</p>
           {kind === 'long' && <p className="note"><b>Your long run pace: {paceRange(long.pace)}.</b> {long.from === null ? 'Take the coach test and the app works out the faster end for you.' : <>{long.pace[1] > LONG_SLOWEST ? 'Your easy pace is still slower than 8:00, and long runs should stay easy. This range moves up as you get faster.' : 'The faster end keeps the run easy.'} Calculated from {long.from === 'test' ? 'your 12-minute test' : 'your best 5 km'} with our own rule.</>} Slow down or walk if you can't talk.</p>}
-          {planKind && <a className="fit" href={`#timer-run-${planKind.id}`}><b>{planKind.title}</b><span>{Math.round(totalSecs(planKind.steps) / 60)} min</span><small>From {plan!.name}, week {planKind.week}.{planKind.id === next?.id ? ' Next in your plan.' : ''}</small></a>}
+          {planKind && <a className="fit" href={`#timer-run-${planKind.id}`}><b>{planKind.title}</b><span>{Math.round(totalSecs(planSteps(planKind.steps, s, me.id)) / 60)} min</span><small>From {plan!.name}, week {planKind.week}.{planKind.id === next?.id ? ' Next in your plan.' : ''}</small></a>}
           {kind === 'sprint' && <h3>Sprints</h3>}
           {kind === 'sprint' && me.level === 1 && <p className="small">New to running? Start with the 30 m sprints or a gentle hill, once a week, well below your top speed.</p>}
           {kind === 'lap' && <><h3>Field runs</h3><FieldCards /><h3>Laps</h3></>}
@@ -228,6 +242,7 @@ export function RunScreen() {
             <h2>{plan.name}</h2>
             {me.fitDays !== undefined && me.fitDays < 3 && next && !coachRun && <p className="note">This plan has 3 runs a week, and your profile says {me.fitDays} fitness day{me.fitDays === 1 ? '' : 's'}. The plan will take longer, or you can <a href="#profiles">change your fitness days</a>.</p>}
             {next && <div className="weeks">{weekCards(next.week)}</div>}
+            {plan.gentle && <Repeat plan={plan} />}
             <details><summary>All {plan.weeks} weeks</summary><div className="weeks">{Array.from({ length: plan.weeks }, (_, w) => weekCards(w + 1))}</div></details>
           </section>
         )}
@@ -235,7 +250,10 @@ export function RunScreen() {
           <summary>{plan ? 'Change plan' : 'Choose a plan'}</summary>
           <p><a href="#coach">Your running coach</a> can build one from a 12-minute test, or pick a ready-made plan.</p>
           {plans.filter((p) => p.id !== plan?.id).map((p) => (
-            <section key={p.id} className="plan"><h2>{p.name}</h2>{p.id === forGoal && <p><b>Your next step towards {goal!.target} km.</b></p>}<p>{p.intro} {p.weeks} weeks.</p>{p.id.startsWith('long') && <p className="small">No long run is more than 10% longer than your longest one before it. In a study of 5,200 runners, a single run more than 10% longer than the longest of the past 30 days was linked to more overuse injuries. Source: <Cite s={SOURCES.longRun} /></p>}<button onClick={() => { update((x) => ({ runPlans: { ...x.runPlans, [me.id]: p.id } })); scrollTo(0, 0); }}>{plan ? 'Switch to this plan' : 'Choose this plan'}</button></section>
+            <section key={p.id} className="plan"><h2>{p.name}</h2>{p.id === forGoal && <p><b>Your next step towards {p.id === timed ? 'a faster time' : `${goal!.target} km`}.</b></p>}<p>{p.intro} {p.weeks} weeks.</p>
+              {!!p.needs && lately < p.needs && <p className="note">Your longest run in the past 30 days is {lately ? `${oneDp(lately)} km` : 'not logged yet'}. Be able to run {p.needs} km first.</p>}
+              <PlanWhy id={p.id} />
+              <button onClick={() => { update((x) => choosePlan(x, me.id, p.id)); scrollTo(0, 0); }}>{p.sessions.every((x) => done.has(x.id)) ? 'Do this plan again' : plan ? 'Switch to this plan' : 'Choose this plan'}</button></section>
           ))}
         </details>
         <section>
@@ -248,6 +266,37 @@ export function RunScreen() {
       </main>
     </>
   );
+}
+
+/** What a plan rests on. The parts were studied, the plans themselves were not. */
+function PlanWhy({ id }: { id: string }) {
+  if (id.startsWith('coach_')) return null;
+  const video = { '5k9': ['YACmfwcBDnM', 'Couch To 5K: Week 1', 'Global Triathlon Network'], '10k12': ['c-BBROryCU0', 'How to run your first 10k', 'The Running Channel'], fast5: ['81iE6C1eefE', 'How Does Polarized Training Really Work?', 'Global Triathlon Network'], fast10: ['81iE6C1eefE', 'How Does Polarized Training Really Work?', 'Global Triathlon Network'] }[id];
+  const speed = id === 'fast5' || id === 'fast10';
+  return (
+    <details>
+      <summary>What this plan is built on</summary>
+      <p>This is our own plan, built on these studies and coaching guides. The parts were studied, but this exact plan was not, so it can't promise a time.</p>
+      <ul>
+        {id === '5k9' && <li>The length, three runs a week and the rest days between them follow the <Cite s={SOURCES.couch} />. In a study of beginner courses, 11 of 15 people who had stopped and were interviewed named an injury: <Cite s={SOURCES.couchStudy} />. So take your time, and repeat a week whenever you like.</li>}
+        {id === '10k12' && <li>Easy runs with one longer run a week are also the basis of this well-known coach's beginner plan: <Cite s={SOURCES.higdon} />.</li>}
+        {speed && <li>In a trial with 160 recreational runners, a group that swapped two of three weekly runs for 10-20-30 training ran 5 km 38 seconds faster after 8 weeks: <Cite s={SOURCES.tts} />. An earlier 7-week trial also found faster times with about half the running: <Cite s={SOURCES.ttsFirst} />. Both used more of these runs than this plan, which keeps one hard run a week to leave room for strength and matches.</li>}
+        {speed && <li>Fast repeats of a few minutes, and steady ones at a pace you could hold for about an hour, come from <Cite s={SOURCES.daniels} />. Your paces come from your 12-minute test, or else from your best 5 km.</li>}
+        {id !== '5k9' && <li>No long run is more than 10% longer than your longest one before it. In a study of 5,200 runners, a single run more than 10% longer than the longest of the past 30 days was linked to more overuse injuries: <Cite s={SOURCES.longRun} /></li>}
+      </ul>
+      {video && <p>Video, for extra help: <a href={`https://www.youtube.com/watch?v=${video[0]}`} target="_blank" rel="noreferrer">{video[1]}</a>, {video[2]}. The plan doesn't come from it.</p>}
+    </details>
+  );
+}
+
+/** Offers the last week of a beginner plan again. */
+function Repeat({ plan, note }: { plan: RunPlan; note?: string }) {
+  const s = useStore();
+  const me = useProfile();
+  const week = lastWeek(s, me.id, plan);
+  if (!week) return null;
+  const button = <ConfirmButton className={note ? '' : 'link'} ask={`Tap again to repeat week ${week}`} onConfirm={() => { update((x) => repeatWeek(x, me.id, plan, week)); location.hash = '#run'; }}>Repeat week {week}</ConfirmButton>;
+  return note ? <div className="note"><p>{note}</p>{button}</div> : <p className="gap">{button}</p>;
 }
 
 /** Shortens a session in the last weeks before a race, with a way back to the full one. */
@@ -283,7 +332,8 @@ export function RunTimer({ id }: { id: string }) {
   const [range] = useState(() => longPaceFor(getState(), me.id).pace);
   const plan = planById(id.split('-')[0]);
   const session = plan?.sessions.find((x) => x.id === id);
-  const base = !session ? [] : sessionType(session) === 'long' && !id.startsWith('5k-') && !/^(Run|Steady) /.test(session.title) ? longSteps(session.steps, range) : session.steps;
+  const [fitted] = useState(() => (session ? planSteps(session.steps, getState(), me.id) : []));
+  const base = session && sessionType(session) === 'long' && !/^5k9?-/.test(id) && !/^(Run|Steady) /.test(session.title) ? longSteps(fitted, range) : fitted;
   // The last week of a plan is easier already.
   const t = useTaper(`${me.id}-${id}`, base, session?.week === plan?.weeks);
   const [end, setEnd] = useEnd(t.id);
@@ -376,6 +426,10 @@ export function RunDetail({ id }: { id: string }) {
   if (!r) return <RunScreen />;
   const session = r.planSession ? planById(r.planSession.split('-')[0])?.sessions.find((x) => x.id === r.planSession) : undefined;
   const says = feedback(r, session);
+  const plan = r.planSession ? planById(s.runPlans[r.profileId]) : undefined;
+  const sore = s.checks.some((c) => c.profileId === r.profileId && c.pain && dateKey(new Date(c.at)) === dateKey(new Date()));
+  // Only for the latest run, while the plan is still going on.
+  const redo = !!plan?.gentle && !r.redo && runsOf(s, r.profileId).find((x) => x.planSession)?.id === id && ((r.effort ?? 0) >= 8 || sore);
   const splits = r.splits ?? [];
   const slow = Math.max(...splits);
   const facts: [string, string][] = [
@@ -391,6 +445,7 @@ export function RunDetail({ id }: { id: string }) {
           <>
             <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
             {says && <p className="note"><b>Your coach says:</b> {says}</p>}
+            {redo && <Repeat plan={plan!} note={`${sore ? 'You reported pain today. Rest until it settles.' : 'That run felt hard.'} Doing a week again is normal, and part of how the NHS course works too.`} />}
             {r.field && <p><b>Session:</b> {r.field}.</p>}
             {r.hill && <p className="small">Climb calculated from your sprints and the slope you saved for this hill.</p>}
             {r.gap ? <p className="note">The phone had no GPS for {fmtTime(r.gap)} of this run, so that part is a straight line and the distance may be short.</p> : null}
