@@ -3,12 +3,12 @@ import { SOURCES } from '../data/benchmarks';
 import { Cite } from '../ui/Scale';
 import { FTP_TEST, workoutById, WORKOUTS, type Workout } from '../data/rides';
 import { totalSecs, type Step } from '../data/running';
-import { nextRide } from '../logic/coach';
+import { daysAgo, FTP_DAYS, nextRide } from '../logic/coach';
 import { bodyNow } from '../logic/goals';
 import { BIKE_LEVELS, currentFtp, ftpFrom20, levelFor, zones } from '../logic/power';
 import { update, useProfile, useStore } from '../logic/store';
 import { uid } from '../logic/trainer';
-import { Band, ConfirmButton, fmtDate, fmtTime, NumField } from '../ui/kit';
+import { Band, ConfirmButton, EffortField, fmtDate, fmtTime, NumField } from '../ui/kit';
 import { Player } from '../ui/Player';
 
 /** The workout drawn as its power profile. */
@@ -24,6 +24,7 @@ export function RideScreen() {
   const ftp = currentFtp(s, me.id);
   const weight = bodyNow(s, me.id).weight;
   const next = nextRide(s, me.id);
+  const old = ftp && daysAgo(ftp.at) > FTP_DAYS;
   const rides = s.rides.filter((r) => r.profileId === me.id).sort((a, b) => b.at.localeCompare(a.at));
   const [own, setOwn] = useState<number>();
   const [level, setLevel] = useState<number>();
@@ -35,10 +36,11 @@ export function RideScreen() {
       <Band tone="ride" title={ftp ? `${ftp.watts} watts` : 'Find your watts'}>
         {ftp
           ? <p>Your FTP, set {fmtDate(ftp.at)}{weight ? `. That's ${(ftp.watts / weight).toFixed(2)} watts per kg` : ''}. Next up: {next.name.toLowerCase()}.</p>
-          : <p>Start with the power test. It sets the watt targets for every ride on your Reebok GSB One.</p>}
+          : <p>{next.id === FTP_TEST.id ? 'Start with the power test.' : 'An easy ride suits you today. Take the power test when you feel fresh.'} It sets the watt targets for every ride on your Reebok GSB One.</p>}
         <a className="button light" href={`#timer-ride-${next.id}`}>Start {next.name.toLowerCase()}</a>
       </Band>
       <main>
+        {old && <p className="note">Your power test is more than eight weeks old, so these targets may be off. Take the 20-minute test again when you feel fresh.</p>}
         <section>
           <h2>Workouts</h2>
           <div className="rides">
@@ -59,7 +61,7 @@ export function RideScreen() {
           <section>
             <h2>Your power zones</h2>
             <table><thead><tr><th>Zone</th><th>Watts</th></tr></thead><tbody>{zones(ftp.watts).map((z) => <tr key={z.name}><td>{z.name}</td><td>{z.to ? `${z.from} to ${z.to}` : `${z.from} and up`}</td></tr>)}</tbody></table>
-            <p className="small">Zones are set as a share of your FTP. After the power test, your FTP is taken as 95% of your 20-minute average. Both are common estimates, not exact limits. Source: <Cite s={SOURCES.power} /></p>
+            <p className="small">Zones are set as a share of your FTP. After the power test, your FTP is taken as 95% of your 20-minute average. Both are common estimates, not exact limits: one coach reports that the 95% rule fits only about 50 to 60% of people. Zones here follow the power system, which differs from heart rate zones. <a href="#zones">How the zones work</a>. Sources: <Cite s={SOURCES.power} />, <Cite s={SOURCES.ftpLimits} /></p>
           </section>
         )}
         <section>
@@ -100,6 +102,8 @@ export function RideTimer({ id }: { id: string }) {
   const [secs, setSecs] = useState<number | null>(null);
   const [avg, setAvg] = useState<number>();
   const [peak, setPeak] = useState<number>();
+  const [effort, setEffort] = useState<number>();
+  const [hr, setHr] = useState<number>();
   if (!w) return <RideScreen />;
   const test = w.id === FTP_TEST.id;
 
@@ -116,7 +120,7 @@ export function RideTimer({ id }: { id: string }) {
   const save = () => {
     const at = new Date().toISOString();
     update((x) => ({
-      rides: [...x.rides, { id: uid(), profileId: me.id, at, workoutId: id, secs, avgWatts: avg, peakWatts: peak }],
+      rides: [...x.rides, { id: uid(), profileId: me.id, at, workoutId: id, secs, avgWatts: avg, peakWatts: peak, effort, hr }],
       ftps: test && avg ? [...x.ftps, { id: uid(), profileId: me.id, at, watts: ftpFrom20(avg) }] : x.ftps,
     }));
     location.hash = '#ride';
@@ -127,10 +131,14 @@ export function RideTimer({ id }: { id: string }) {
       <main>
         <form className="stack" onSubmit={(e) => { e.preventDefault(); save(); }}>
           <h2>What did you achieve?</h2>
-          <NumField whole label={test ? 'Average watts over the 20 minutes' : 'Average watts in the hard parts'} unit="W" max={1500} value={avg} onChange={setAvg} />
+          <NumField whole label={test ? 'Average watts over the 20 minutes' : 'Average watts in the main part'} unit="W" max={1500} value={avg} onChange={setAvg} />
           {test && avg ? <p>Your new FTP will be <b>{ftpFrom20(avg)} W</b> (95% of {avg}, a common estimate). Source: <Cite s={SOURCES.power} /></p> : null}
           {test && !avg && <p className="note">Without this number your FTP can't be set. Only enter it if you rode the full 20 minutes.</p>}
           <NumField whole label="Highest watts you saw (optional)" unit="W" max={2500} value={peak} onChange={setPeak} />
+          <div className="two">
+            <EffortField label="Effort" value={effort} onChange={setEffort} />
+            <NumField whole label="Average heart rate" unit="bpm" max={230} value={hr} onChange={setHr} />
+          </div>
           <button className="primary">Save ride</button>
         </form>
       </main>

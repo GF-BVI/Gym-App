@@ -23,6 +23,22 @@ const S = {
   power: { name: 'Garmin, cycling training zones', url: 'https://www.garmin.com/en-GB/blog/cycling-training-zones-guide/' },
   oneRm: { name: 'Reynolds et al. 2006, Journal of Strength and Conditioning Research', url: 'https://www.unm.edu/~rrobergs/478RMStrengthPrediction.pdf' },
   longRun: { name: 'Frandsen et al. 2025, British Journal of Sports Medicine', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110' },
+  load: { name: 'Haddad et al. 2017, review of the session effort method', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5673663/' },
+  golfSpeed: { name: 'Brennan et al. 2024, Sports Medicine', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11239735' },
+  mcilroy: { name: 'Rory McIlroy in Golf Digest, 2025', url: 'https://www.golfdigest.com/story/golf-lifting-strength-training-benefits-tour-players-rory-mcilroy-explained' },
+  scheffler: { name: "Scottie Scheffler's tournament week, ESPN, 2025", url: 'https://www.espn.com.au/golf/story/_/id/44503506/scottie-scheffler-work-course-masters-augusta-national' },
+  tennisJumps: { name: 'Deng et al. 2022, Frontiers in Physiology', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9729950' },
+  tennisShoulder: { name: 'Moreno-Pérez et al. 2018, shoulder study', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5808012' },
+  nadal: { name: 'Rafael Nadal interview, BJSM blog, 2012', url: 'https://blogs.bmj.com/bjsm/2012/12/14/rafael-nadal-on-medical-treatment-travel-and-trust/' },
+  padel: { name: 'Sánchez-Alcaraz and Courel-Ibáñez 2022, padel review', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9180804' },
+  coello: { name: "Interview with Arturo Coello's trainer, HEAD", url: 'https://www.head.com/en_SE/rs/stories/interview-with-nacho-coque' },
+  ftpLimits: { name: 'TrainingPeaks, limits of the 95% rule', url: 'https://www.trainingpeaks.com/blog/the-physiology-of-ftp-and-new-testing-protocols/' },
+  hrZones: { name: 'Cleveland Clinic, heart rate zones', url: 'https://health.clevelandclinic.org/exercise-heart-rate-zones-explained' },
+  maxHr: { name: 'Shookster et al. 2020, accuracy of maximum heart rate formulas', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7523886' },
+  zone2: { name: 'Meixner et al. 2025, study of zone 2 markers', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11986187/' },
+  zone2Review: { name: 'Review of zone 2 training, Sports Medicine, 2025', url: 'https://pubmed.ncbi.nlm.nih.gov/40560504/' },
+  vo2: { name: 'Helgerud et al. 2007, interval training study', url: 'https://scholars.duke.edu/individual/pub719238' },
+  hills: { name: 'Barnes et al. 2013, uphill interval study', url: 'https://read.qxmd.com/read/23538293/effects-of-different-uphill-interval-training-programs-on-running-economy-and-performance' },
   tape: { name: 'US Marine Corps study of tape and DXA scans (2022)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9008774/' },
 } satisfies Record<string, Source>;
 export const SOURCES = S;
@@ -70,7 +86,7 @@ const AGE = 'Add your age in your profile to compare this goal.';
 const YOUNG = 'These figures are for adults, so there is no comparison for your age.';
 const missingAge = (p: Person) => need(p.age === undefined ? AGE : YOUNG);
 
-export type BenchmarkId = 'pushup' | 'pullup' | 'plank' | 'bench' | 'squat' | 'deadlift' | 'five' | 'ten' | 'distance' | 'ftp' | 'court' | 'handicap';
+export type BenchmarkId = 'pushup' | 'pullup' | 'plank' | 'bench' | 'squat' | 'deadlift' | 'five' | 'ten' | 'distance' | 'ftp' | 'court' | 'handicap' | 'own';
 
 export function compare(id: BenchmarkId, p: Person): Comparison {
   const both = sexes(p.gender);
@@ -129,6 +145,8 @@ export function compare(id: BenchmarkId, p: Person): Comparison {
     }
     case 'court':
       return { rows: [], note: 'Adults are advised to do at least 150 minutes of moderate activity a week. About 31% worldwide do less. Two games of 75 minutes, or a round of golf on foot, would go a long way.', sources: [S.who] };
+    case 'own':
+      return need('The app has no published average to compare this with, so it follows your own trend.');
     case 'handicap':
       return { rows: both.map((g) => ({ label: `Average, ${word[g]} in the US with a handicap`, value: g === 'male' ? 14 : 28.8 })), note: 'From about 3.68 million golfers who keep a handicap, so golfers without one are not counted. No figures by age were found.', sources: [S.golf] };
     case 'ftp':

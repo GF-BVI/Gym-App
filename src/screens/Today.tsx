@@ -1,9 +1,7 @@
-import { activities, daysAgo, suggest, weekStart, type Kind } from '../logic/coach';
-import { useState } from 'react';
+import { activities, daysAgo, isLight, suggest, weekStart, type Kind } from '../logic/coach';
+import { coming, sportsOf, testDueIn } from '../logic/planner';
+import { MorningCheck, SportLog } from './Sport';
 import { bodyNow, currentFor, FOCUS, GOAL_KINDS, progress, showGoal } from '../logic/goals';
-import { NumField } from '../ui/kit';
-import type { Sport } from '../logic/types';
-import { uid } from '../logic/trainer';
 import { currentFtp } from '../logic/power';
 import { update, useProfile, useStore } from '../logic/store';
 
@@ -32,34 +30,6 @@ function WeekBar({ kinds }: { kinds: Kind[] }) {
   );
 }
 
-function SportLog({ sport }: { sport: Sport }) {
-  const me = useProfile();
-  const usual = sport === 'golf' ? 240 : 60;
-  const [mins, setMins] = useState<number | undefined>(usual);
-  const [handicap, setHandicap] = useState<number>();
-  const [note, setNote] = useState('');
-  const game = sport === 'golf' ? 'round' : 'game';
-  return (
-    <section>
-      <h2>{FOCUS[sport].name}</h2>
-      <form className="stack" onSubmit={(e) => {
-        e.preventDefault();
-        if (!mins) return;
-        update((x) => ({ courts: [...x.courts, { id: uid(), profileId: me.id, at: new Date().toISOString(), sport, mins, handicap }] }));
-        setHandicap(undefined);
-        setNote('Logged. You can see or delete it under Progress.');
-      }}>
-        <div className={sport === 'golf' ? 'two' : undefined}>
-          <NumField whole label="Time played" unit="min" max={900} value={mins} onChange={setMins} />
-          {sport === 'golf' && <NumField label="Handicap now (optional)" max={54} value={handicap} onChange={setHandicap} />}
-        </div>
-        <button disabled={!mins}>Log a {game}</button>
-      </form>
-      {note && <p role="status">{note}</p>}
-    </section>
-  );
-}
-
 export function Today() {
   const s = useStore();
   const me = useProfile();
@@ -73,7 +43,9 @@ export function Today() {
   const ftp = currentFtp(s, me.id);
   const goals = s.goals.filter((g) => g.profileId === me.id);
   const weight = bodyNow(s, me.id).weight;
-  const sports = me.focus.filter((f): f is Sport => f === 'tennis' || f === 'padel' || f === 'golf');
+  const sports = sportsOf(me);
+  const match = coming(s, me.id, new Date(), 14)[0];
+  const due = testDueIn(s, me.id);
   return (
     <>
       <header className="band ink home">
@@ -87,9 +59,11 @@ export function Today() {
       </header>
       <main>
         {draft && <a className="suggest strength" href="#workout"><small>In progress</small><b>{draft.name}</b><span>Pick up where you left off.</span></a>}
-        {!draft && today.length > 0 && <div className="suggest plain"><small>Your trainer says</small><b>Done for today</b><span>You logged {new Intl.ListFormat('en').format([...new Set(today.map((a) => WORDS[a.kind]))])}. Eat, sleep and come back tomorrow.</span></div>}
+        {!draft && !next && today.some((a) => !isLight(a)) && <div className="suggest plain"><small>Your trainer says</small><b>Done for today</b><span>You logged {new Intl.ListFormat('en').format([...new Set(today.map((a) => WORDS[a.kind]))])}. Eat, sleep and come back tomorrow.</span></div>}
         {!draft && next && <a className={`suggest ${next.kind}`} href={next.href}><small>Your trainer suggests</small><b>{next.title}</b><span>{next.why}</span></a>}
         {!program && <a className="suggest strength" href="#strength"><small>First step</small><b>Get your strength program</b><span>Built from your goal and your equipment.</span></a>}
+        <MorningCheck />
+        {due === 0 && <p className="note">It's six weeks since your last fitness tests. <a href="#tests">Plan a test day</a></p>}
         {goals.length > 0 && (
           <section>
             <h2>My goals</h2>
@@ -104,6 +78,9 @@ export function Today() {
         {sports.map((sport) => <SportLog key={sport} sport={sport} />)}
         <nav className="list" aria-label="More">
           {!goals.length && <a href="#goals"><b>Set a goal</b><span>Compare with published figures</span></a>}
+          {sports.length > 0 && <a href="#matches"><b>Season planner</b><span>{match ? `${FOCUS[match.sport].name} ${match.in === 0 ? 'today' : match.in === 1 ? 'tomorrow' : `in ${match.in} days`}` : 'Add your match days'}</span></a>}
+          <a href="#zones"><b>Training zones</b><span>Zone 2, zone 3 and VO2 max</span></a>
+          <a href="#tests"><b>Test day</b><span>{due === null ? 'Jump, shuttle, push-ups and more' : due === 0 ? 'Due now' : `Next in ${due} days`}</span></a>
           <a href="#body"><b>Body measurements</b><span>{weight ? `${weight} kg` : 'Start tracking'}</span></a>
           <a href="#equipment"><b>My equipment</b><span>{s.equipment.length} items</span></a>
           <a href="#library"><b>Exercise library</b><span>See how each one is done</span></a>

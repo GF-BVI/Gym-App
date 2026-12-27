@@ -94,3 +94,25 @@ export function Band({ tone, title, children, back }: { tone: string; title: str
     </header>
   );
 }
+
+/** Wording of the 0 to 10 session effort scale (modified CR-10). */
+const EFFORTS = ['Rest', 'Very, very easy', 'Easy', 'Moderate', 'Somewhat hard', 'Hard', '', 'Very hard', '', '', 'Maximal'];
+
+export function EffortField({ value, onChange, label = 'How hard was the whole session?' }: { value?: number; onChange: (n: number | undefined) => void; label?: string }) {
+  return (
+    <label className="field"><span>{label}</span>
+      <select value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))}>
+        <option value="">Rate it from 0 to 10</option>
+        {EFFORTS.map((w, n) => <option key={n} value={n}>{n}{w && `, ${w.toLowerCase()}`}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function PainField({ value, onChange, options, label = 'Any pain?' }: { value?: string; onChange: (v: string | undefined) => void; options: string[]; label?: string }) {
+  return (
+    <label className="field"><span>{label}</span>
+      <select value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)}><option value="">No pain</option>{options.map((o) => <option key={o}>{o}</option>)}</select>
+    </label>
+  );
+}

@@ -3,9 +3,13 @@
 An installable web app for strength, running and cycling training. Built for Android, in kg, for two people.
 
 - **Strength:** builds a program from your goal and equipment, logs sets, and adjusts weights and reps from what you log.
-- **Library:** 69 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
+- **Library:** 88 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
 - **Running:** guided plans to a first 5 km and a first 10 km.
 - **Cycling:** power test, watt targets, zones, and resistance levels learned from your own bike.
+- **Sport sessions:** golf, tennis and padel strength sessions, warm-ups, and a match log.
+- **Season planner:** match days and main events, with hard sessions kept away from them.
+- **Zones and fitness sessions:** zone 2, zone 3 and VO2 max work, hill repeats and track laps.
+- **Tracking:** effort-based training load, morning check, and fitness tests every six weeks.
 - **Goals:** targets for running, tennis, padel, golf, cycling, fitness and strength, compared with published figures.
 - **Body:** BMI, waist-to-height ratio, a US Navy body fat estimate, and measurements over time.
 - **Progress:** history, personal bests, tested and estimated one-rep max, and charts.

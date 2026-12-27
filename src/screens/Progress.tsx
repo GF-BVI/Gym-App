@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { exerciseById } from '../data/exercises';
 import { workoutById } from '../data/rides';
+import { STATS } from '../data/sports';
+import { LoadView } from './Sport';
 import { FOCUS } from '../logic/goals';
 import { summary } from '../logic/coach';
 import { update, useProfile, useStore } from '../logic/store';
@@ -9,12 +11,13 @@ import { Band, Choice, ConfirmButton, fmtDate, fmtTime } from '../ui/kit';
 import { LineChart } from '../ui/LineChart';
 import { pace } from './Run';
 
-type Tab = 'strength' | 'run' | 'ride' | 'court';
+type Tab = 'load' | 'strength' | 'run' | 'ride' | 'court';
 
 export function Progress() {
   const s = useStore();
   const me = useProfile();
   const [tab, setTab] = useState<Tab>('strength');
+  const [rideType, setRideType] = useState('');
   const [pick, setPick] = useState('');
   const [note, setNote] = useState('');
   const mine = <T extends { profileId: string; at: string }>(l: T[]) => l.filter((r) => r.profileId === me.id).sort((a, b) => a.at.localeCompare(b.at));
@@ -33,6 +36,9 @@ export function Progress() {
   const reps = id && !weighted ? sessions.flatMap((x) => x.items.filter((i) => i.exerciseId === id).map((i) => ({ at: x.at, value: Math.max(...i.log.map((l) => l.reps)) }))) : [];
   const del = (key: 'sessions' | 'runs' | 'rides' | 'ftps' | 'courts', rid: string) => update((x) => ({ [key]: (x[key] as { id: string }[]).filter((r) => r.id !== rid) }));
   const Del = ({ k, rid }: { k: 'sessions' | 'runs' | 'rides' | 'ftps' | 'courts'; rid: string }) => <ConfirmButton ask="Tap to delete" onConfirm={() => del(k, rid)}>Delete</ConfirmButton>;
+  const rated = rides.filter((r) => r.avgWatts);
+  const types = [...new Set(rated.map((r) => r.workoutId))];
+  const type = types.includes(rideType) ? rideType : rated.at(-1)?.workoutId;
   const far = runs.reduce((n, r) => Math.max(n, r.km ?? 0), 0);
 
   return (
@@ -43,8 +49,9 @@ export function Progress() {
         </div>
       </Band>
       <main className={`tone-${tab}`}>
-        <nav className="list links" aria-label="Also track"><a href="#body"><b>Body measurements</b><span>Weight, BMI, waist and more</span></a><a href="#goals"><b>My goals</b><span>{s.goals.filter((g) => g.profileId === me.id).length || 'None yet'}</span></a></nav>
-        <Choice label="Show" value={tab} onChange={setTab} options={[['strength', 'Strength'], ['run', 'Running'], ['ride', 'Cycling'], ...(courts.length ? [['court', 'Sport'] as [Tab, string]] : [])]} />
+        <nav className="list links" aria-label="Also track"><a href="#body"><b>Body measurements</b><span>Weight, BMI, waist and more</span></a><a href="#tests"><b>Test day</b><span>{s.tests.some((t) => t.profileId === me.id) ? 'See your results' : 'Not tested yet'}</span></a><a href="#goals"><b>My goals</b><span>{s.goals.filter((g) => g.profileId === me.id).length || 'None yet'}</span></a></nav>
+        <Choice label="Show" value={tab} onChange={setTab} options={[['load', 'Load'], ['strength', 'Strength'], ['run', 'Running'], ['ride', 'Cycling'], ...(courts.length ? [['court', 'Sport'] as [Tab, string]] : [])]} />
+        {tab === 'load' && <LoadView />}
         {tab === 'strength' && (
           <>
             {e ? (
@@ -66,13 +73,18 @@ export function Progress() {
           <>
             {far > 0 && <p className="figure-line"><b>{tidy(far)} km</b> longest run</p>}
             {far > 0 ? <LineChart title="Distance per run" unit="km" points={runs.filter((r) => r.km).map((r) => ({ at: r.at, value: r.km!, note: pace(r.secs, r.km) }))} /> : <p className="note">Add a distance when you save a run to see your chart. <a href="#run">Go to Run</a></p>}
-            {runs.length > 0 && <section><h2>Run history</h2>{[...runs].reverse().map((r) => <p className="row" key={r.id}><span>{r.km ? `${r.km} km in ` : ''}{fmtTime(r.secs)} <small>{fmtDate(r.at)}</small></span><Del k="runs" rid={r.id} /></p>)}</section>}
+            {runs.length > 0 && <section><h2>Run history</h2>{[...runs].reverse().map((r) => <p className="row" key={r.id}><span>{r.km ? `${r.km} km in ` : ''}{fmtTime(r.secs)}{r.hr ? `, ${r.hr} bpm` : ''} <small>{fmtDate(r.at)}</small></span><Del k="runs" rid={r.id} /></p>)}</section>}
           </>
         )}
         {tab === 'ride' && (
           <>
             {ftps.length > 0 && <LineChart title="FTP" unit="W" points={ftps.map((f) => ({ at: f.at, value: f.watts }))} />}
-            {rides.some((r) => r.avgWatts) && <LineChart title="Average watts per ride" unit="W" points={rides.filter((r) => r.avgWatts).map((r) => ({ at: r.at, value: r.avgWatts!, note: workoutById(r.workoutId)?.name }))} />}
+            {type && (
+              <>
+                {types.length > 1 && <label className="field"><span>Ride</span><select value={type} onChange={(ev) => setRideType(ev.target.value)}>{types.map((t) => <option key={t} value={t}>{workoutById(t)?.name ?? 'Ride'}</option>)}</select></label>}
+                <LineChart key={type} title={`${workoutById(type)?.name ?? 'Ride'}: watts in the main part`} unit="W" points={rated.filter((r) => r.workoutId === type).map((r) => ({ at: r.at, value: r.avgWatts! }))} />
+              </>
+            )}
             {!ftps.length && !rides.length && <p className="note">Your watts show up here after your first ride. <a href="#ride">Go to Ride</a></p>}
             {rides.length > 0 && <section><h2>Ride history</h2>{[...rides].reverse().map((r) => <p className="row" key={r.id}><span>{workoutById(r.workoutId)?.name ?? 'Ride'}{r.avgWatts ? <b> {r.avgWatts} W</b> : ''}{r.peakWatts ? <small> peak {r.peakWatts} W</small> : ''} <small>{fmtDate(r.at)}</small></span><Del k="rides" rid={r.id} /></p>)}</section>}
             {ftps.length > 0 && <section><h2>FTP history</h2>{[...ftps].reverse().map((f) => <p className="row" key={f.id}><span>{f.watts} W <small>{fmtDate(f.at)}</small></span><Del k="ftps" rid={f.id} /></p>)}</section>}
@@ -81,7 +93,11 @@ export function Progress() {
         {tab === 'court' && (
           <>
             {caps.length > 0 && <LineChart title="Golf handicap" unit="handicap" points={caps.map((c) => ({ at: c.at, value: c.handicap! }))} />}
-            <section><h2>Games and rounds</h2>{[...courts].reverse().map((c) => <p className="row" key={c.id}><span>{FOCUS[c.sport].name}, {c.mins} min{c.handicap !== undefined ? `, handicap ${c.handicap}` : ''} <small>{fmtDate(c.at)}</small></span><Del k="courts" rid={c.id} /></p>)}</section>
+            {(Object.keys(STATS) as (keyof typeof STATS)[]).flatMap((sp) => STATS[sp].map((x) => {
+              const pts = courts.filter((c) => c.sport === sp && c.stats?.[x.id] !== undefined);
+              return pts.length > 1 && <LineChart key={x.id} title={`${FOCUS[sp].name}: ${x.name.toLowerCase()}`} unit={x.unit ?? ''} points={pts.map((c) => ({ at: c.at, value: c.stats![x.id]! }))} />;
+            }))}
+            <section><h2>Games and rounds</h2>{[...courts].reverse().map((c) => <p className="row" key={c.id}><span>{FOCUS[c.sport].name}, {c.mins} min{c.result ? `, ${c.result}` : ''}{c.effort !== undefined ? `, effort ${c.effort}` : ''}{c.handicap !== undefined ? `, handicap ${c.handicap}` : ''}{STATS[c.sport].filter((x) => c.stats?.[x.id] !== undefined).map((x) => `, ${x.name.toLowerCase()} ${c.stats![x.id]}${x.unit ?? ''}`).join('')}{c.pain ? `, pain: ${c.pain.toLowerCase()}` : ''} <small>{fmtDate(c.at)}</small></span><Del k="courts" rid={c.id} /></p>)}</section>
           </>
         )}
         <section>

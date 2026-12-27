@@ -58,7 +58,7 @@ export function FigureFrame({ id, t, props = true }: { id: AnimId; t: number; pr
         {[false, true].map((m) => (
           <g key={String(m)} transform={m ? 'translate(200 0) scale(-1 1)' : undefined}>
             <path className="fig-limb" d={leg(h, (m && pose.foot2) || pose.foot, 1)} />
-            <path className="fig-limb" d={arm(s, pose.hand, 1)} />
+            <path className="fig-limb" d={arm(s, (m && pose.hand2) || pose.hand, 1)} />
           </g>
         ))}
       </>
@@ -89,7 +89,7 @@ export function FigureFrame({ id, t, props = true }: { id: AnimId; t: number; pr
         if (p.t === 'pad') return <circle key={i} className="fig-weight" cx={pose.foot[0]} cy={pose.foot[1]} r={5} />;
         if (!('at' in p)) return null;
         const at = pose[p.at];
-        return <g key={i}><Held prop={p} p={at} />{anim.front && p.at === 'hand' && <Held prop={p} p={mirror(at)} />}</g>;
+        return <g key={i}><Held prop={p} p={at} />{anim.front && p.at === 'hand' && !pose.hand2 && <Held prop={p} p={mirror(at)} />}</g>;
       })}
       {!anim.front && <path className="fig-limb fig-arm" d={arm(pose.sh, pose.hand, elbow)} />}
     </>

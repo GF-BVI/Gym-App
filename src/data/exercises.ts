@@ -4,7 +4,8 @@ import type { EquipId } from './equipment';
 export type Category = 'bodyweight' | 'free' | 'machine';
 export type Pattern =
   | 'squat' | 'hinge' | 'lunge' | 'hpush' | 'vpush' | 'hpull' | 'vpull'
-  | 'quads' | 'hams' | 'calves' | 'sidedelt' | 'reardelt' | 'chest' | 'biceps' | 'triceps' | 'core' | 'cardio' | 'hips';
+  | 'quads' | 'hams' | 'calves' | 'sidedelt' | 'reardelt' | 'chest' | 'biceps' | 'triceps' | 'core' | 'cardio' | 'hips'
+  | 'power' | 'lateral' | 'rotation' | 'cuff' | 'forearm';
 export type LoadType = 'barbell' | 'dumbbell' | 'kettlebell' | 'machine' | 'body' | 'time';
 
 export interface Exercise {
@@ -80,7 +81,30 @@ export const EXERCISES: Exercise[] = [
   x('jumping-jack', 'Jumping jack', 'bodyweight', [], 'cardio', 'Whole body', 'time', 'jack', 1,
     ['Jump your feet out as your arms go overhead.', 'Land softly on the balls of your feet.', 'Step out one side at a time for a gentler version.'], 'Landing with stiff knees.'),
 
+  x('squat-jump', 'Squat jump', 'bodyweight', [], 'power', 'Quads, Glutes, Calves', 'body', 'squatJump', 2,
+    ['Dip to a quarter squat with your arms back.', 'Jump as high as you can and land softly on both feet.', 'Reset fully before the next jump. Every rep should be fast.'], 'Landing with stiff knees or carrying on when you slow down.'),
+  x('side-hop', 'Side-to-side hop', 'bodyweight', [], 'power', 'Glutes, Quads, Calves', 'body', 'sideHop', 2,
+    ['Push off one foot and hop a short way to the side.', 'Land softly on the other foot and hold for a second.', 'Hop back the other way. Count reps per side.'], 'Letting the landing knee fall inward.'),
+  x('side-shuffle', 'Side shuffle', 'bodyweight', [], 'power', 'Glutes, Quads, Calves', 'time', 'shuffle', 1,
+    ['Sit into a low, wide stance.', 'Take quick side steps for a few metres, then come back.', 'Stay low and keep your feet from crossing.'], 'Standing up tall between steps.'),
+  x('step-up', 'Step-up', 'bodyweight', [], 'power', 'Quads, Glutes', 'body', 'stepUp', 1,
+    ['Put your whole foot on a sturdy step.', 'Drive up quickly and stand tall.', 'Lower slowly on the same leg. Count reps per leg.'], 'Pushing off the floor with the back foot.'),
+  x('lateral-lunge', 'Lateral lunge', 'bodyweight', [], 'lateral', 'Glutes, Inner thighs, Quads', 'body', 'lateralLunge', 1,
+    ['Take a wide step to the side.', 'Sit your hips back over that foot and keep the other leg straight.', 'Push back to standing. Count reps per leg.'], 'The bent knee drifting inward past your foot.'),
+  x('skater-squat', 'Skater squat', 'bodyweight', [], 'lateral', 'Glutes, Quads', 'body', 'skaterSquat', 2,
+    ['Stand on one leg with your arms in front.', 'Sit back and reach the other knee towards the floor behind you.', 'Go only as low as you can control. Count reps per leg.'], 'Dropping the last part instead of lowering it.'),
+  x('side-plank', 'Side plank', 'bodyweight', [], 'core', 'Core, Outer hips', 'time', 'sidePlank', 1,
+    ['Put your elbow under your shoulder and stack your feet.', 'Lift your hips until your body is straight.', 'Hold, then repeat on the other side. Bend your knees for an easier version.'], 'Hips sinking or rolling backwards.'),
+  x('band-external-rotation', 'Band shoulder external rotation', 'bodyweight', [['bands']], 'cuff', 'Rotator cuff, Rear shoulders', 'body', 'cuff', 1,
+    ['Fix the band at elbow height and stand side-on to it.', 'Keep your elbow bent and tucked against your side.', 'Turn your forearm outward, then return slowly. Count reps per arm.'], 'The elbow leaving your side.'),
+  x('band-rotation', 'Band rotation', 'bodyweight', [['bands']], 'rotation', 'Obliques, Core', 'body', 'liftRotation', 1,
+    ['Fix the band to one side and hold it with both hands.', 'Turn your hips and chest together away from the anchor.', 'Return slowly. Count reps per side.'], 'Twisting only your lower back while your hips stay still.'),
+
   // Dumbbells, barbells, kettlebells
+  x('db-lateral-lunge', 'Dumbbell lateral lunge', 'free', [['dumbbells', 'kettlebell']], 'lateral', 'Glutes, Inner thighs, Quads', 'dumbbell', 'lateralLunge', 1,
+    ['Hold one weight against your chest.', 'Step wide and sit your hips back over that foot.', 'Push back to standing. Count reps per leg.'], 'Rounding your back to get lower.'),
+  x('db-wrist-extension', 'Dumbbell wrist extension', 'free', [['dumbbells']], 'forearm', 'Forearms', 'dumbbell', 'wrist', 1,
+    ['Rest your forearm on your thigh with the palm facing down.', 'Lift the back of your hand towards you.', 'Lower for three seconds. Use a light weight.'], 'Lifting the forearm off your thigh.'),
   x('goblet-squat', 'Goblet squat', 'free', [['dumbbells', 'kettlebell']], 'squat', 'Quads, Glutes', 'dumbbell', 'goblet', 1,
     ['Hold one weight against your chest.', 'Sit down between your knees and keep your chest tall.', 'Stand up by pushing through your whole foot.'], 'Letting the weight pull you forward.'),
   x('back-squat', 'Barbell back squat', 'free', [['barbell'], ['rack']], 'squat', 'Quads, Glutes, Core', 'barbell', 'squatBar', 2,
@@ -177,6 +201,22 @@ export const EXERCISES: Exercise[] = [
     ['Strap the ankle that is further from the low pulley.', 'Stand tall and hold the frame.', 'Move your leg out to the side, then return slowly. Count reps per leg.'], 'Leaning away to lift the leg higher.'),
   x('hip-adduction', 'Cable inner thigh pull', 'machine', [['cablerow', 'cabletower']], 'hips', 'Inner thighs', 'machine', 'hipIn', 1,
     ['Strap the ankle that is nearer to the low pulley.', 'Start with that leg out to the side.', 'Pull it in to meet the other leg, then return slowly. Count reps per leg.'], 'Swinging the leg back in.'),
+  x('cable-squat', 'Low-pulley squat', 'machine', [['cablerow', 'cabletower']], 'squat', 'Quads, Glutes', 'machine', 'cableSquat', 1,
+    ['Hold the low pulley handle at your chest and step back until the cable is tight.', 'Sit down between your knees with your chest tall.', 'Push the floor away to stand.'], 'Letting the cable pull you onto your toes.'),
+  x('pull-through', 'Low-pulley pull-through', 'machine', [['cablerow', 'cabletower']], 'hinge', 'Glutes, Hamstrings', 'machine', 'pullThrough', 1,
+    ['Face away from the low pulley and hold the handle between your legs.', 'Push your hips back with a flat back and soft knees.', 'Drive your hips forward to stand tall.'], 'Squatting down or pulling with your arms.'),
+  x('cable-split-squat', 'Low-pulley split squat', 'machine', [['cablerow', 'cabletower']], 'lunge', 'Quads, Glutes', 'machine', 'cableSplit', 1,
+    ['Face the low pulley, hold the handle and stand with one foot well in front.', 'Lower straight down over the front foot.', 'Drive up through the front heel. Count reps per leg.'], 'Pulling with your arms to get up.'),
+  x('pulley-rotation', 'Low-to-high pulley rotation', 'machine', [['cablerow', 'cabletower']], 'rotation', 'Obliques, Core', 'machine', 'liftRotation', 1,
+    ['Stand side-on to the low pulley and hold the handle with both hands.', 'Turn your hips and chest together as your hands travel up and across.', 'Return slowly. Start light and count reps per side.'], 'Pulling with your arms while your body stays still.'),
+  x('pulley-chop', 'High-to-low pulley chop', 'machine', [['latpulldown', 'cabletower']], 'rotation', 'Obliques, Core', 'machine', 'chop', 1,
+    ['Stand side-on to the high pulley and hold the handle with both hands.', 'Turn your hips and chest together as your hands travel down and across.', 'Return slowly. Start light and count reps per side.'], 'Bending forward instead of turning.'),
+  x('pulley-hold', 'Pulley hold against rotation', 'machine', [['cablerow', 'cabletower']], 'rotation', 'Core, Obliques', 'time', 'antiRotation', 1,
+    ['Stand side-on to the pulley and hold the handle at your stomach.', 'Press it out in front of you and hold.', 'Stop the cable from turning you, then repeat on the other side.'], 'Leaning away from the machine.'),
+  x('pulley-external-rotation', 'Pulley shoulder external rotation', 'machine', [['cablerow', 'cabletower']], 'cuff', 'Rotator cuff, Rear shoulders', 'machine', 'cuff', 1,
+    ['Use the lightest plate and hold the handle in the hand further from the pulley.', 'Keep your elbow bent and tucked against your side.', 'Turn your forearm outward, then return slowly. Count reps per arm.'], 'Going heavy. If one plate is too much, use a band.'),
+  x('pulley-wrist-extension', 'Pulley wrist extension', 'machine', [['cablerow', 'cabletower']], 'forearm', 'Forearms', 'machine', 'wristCable', 1,
+    ['Sit facing the low pulley with your forearms on your thighs, palms down.', 'Lift the backs of your hands towards you.', 'Lower for three seconds. Use the lightest plate.'], 'Lifting your forearms off your thighs.'),
   x('back-extension', 'Back extension', 'machine', [['backext']], 'hinge', 'Lower back, Glutes, Hamstrings', 'body', 'backExt', 1,
     ['Set the pad just below your hip bones.', 'Fold at the hips with a flat back.', 'Rise until your body is straight.'], 'Bending backwards past straight.'),
 ];

@@ -1,10 +1,13 @@
 import type { Step } from './running';
+import type { ZoneId } from './zones';
 
 export interface Workout {
   id: string;
   name: string;
   purpose: string;
   steps: Step[];
+  /** Training zone of the main part. */
+  zone?: ZoneId;
 }
 
 const M = 60;
@@ -32,12 +35,14 @@ export const FTP_TEST: Workout = {
   ],
 };
 
-/** In rotation order: the next ride is the one after the last one done. */
+/** The trainer alternates the zone 2 ride with the next harder one. Zones here are shares of FTP. */
 export const WORKOUTS: Workout[] = [
-  { id: 'endurance', name: 'Steady endurance', purpose: 'Builds the base that lets you hold watts for longer.', steps: [warm[0], { label: 'Steady', secs: 25 * M, kind: 'work', ftp: 0.68 }, cool] },
-  { id: 'sweetspot', name: 'Sweet spot', purpose: 'Long blocks just under your FTP, to raise the watts you can hold.', steps: [...warm, ...reps(3, 'Sweet spot', 8 * M, 0.9, 3 * M), cool] },
-  { id: 'vo2', name: 'Two-minute power', purpose: 'Raises your ceiling, so that lower watts feel easier.', steps: [...warm, ...reps(6, 'Hard', 2 * M, 1.13, 2 * M), cool] },
+  { id: 'endurance', name: 'Zone 2 ride', zone: 'z2', purpose: 'Steady and easy. Builds the base that lets you hold watts for longer.', steps: [warm[0], { label: 'Zone 2, steady', secs: 40 * M, kind: 'work', ftp: 0.68 }, cool] },
+  { id: 'tempo', name: 'Zone 3 blocks', zone: 'z3', purpose: 'Strong, controlled blocks, also called tempo.', steps: [...warm, ...reps(3, 'Zone 3', 10 * M, 0.83, 3 * M), cool] },
+  { id: 'vo2', name: 'VO2 max, 6 x 2 minutes', zone: 'vo2', purpose: 'Raises your ceiling, so that lower watts feel easier.', steps: [...warm, ...reps(6, 'Hard', 2 * M, 1.13, 2 * M), cool] },
+  { id: 'sweetspot', name: 'Sweet spot', zone: 'z3', purpose: 'Long blocks just under your FTP, at the top of zone 3.', steps: [...warm, ...reps(3, 'Sweet spot', 8 * M, 0.9, 3 * M), cool] },
   { id: 'threshold', name: 'Threshold blocks', purpose: 'Pushes up the watts you can hold.', steps: [...warm, ...reps(4, 'Threshold', 5 * M, 1.0, 2 * M + 30), cool] },
+  { id: 'vo2-long', name: 'VO2 max, 4 x 4 minutes', zone: 'vo2', purpose: 'Longer intervals to keep your heart rate high.', steps: [...warm, ...reps(4, 'Hard but even', 4 * M, 1.07, 3 * M), cool] },
   { id: 'sprints', name: 'Sprint power', purpose: 'Trains your peak watts with full recovery.', steps: [...warm, ...reps(8, 'Sprint', 20, 1.6, 100), cool] },
 ];
 

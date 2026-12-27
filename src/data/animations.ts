@@ -183,6 +183,44 @@ export const ANIMATIONS = {
   },
   hipOut: { a: front([114, 87], [106, 138]), b: { ...front([114, 87], [130, 129]), foot2: [106, 138] }, front: true, props: [{ t: 'line', a: [40, 20], b: [40, 140] }] },
   hipIn: { a: { ...front([114, 87], [130, 129]), foot2: [106, 138] }, b: front([114, 87], [106, 138]), front: true, props: [{ t: 'line', a: [160, 20], b: [160, 140] }] },
+  squatJump: { a: { hip: [84, 104], sh: [104, 79], hand: [84, 102], foot: FOOT }, b: { hip: [98, 70], sh: [100, 38], hand: [116, 10], foot: [96, 122] }, secs: 1.8 },
+  stepUp: {
+    a: { hip: [98, 90], sh: [104, 59], hand: [106, 91], foot: [124, 116], foot2: [88, 138] },
+    b: { hip: [122, 67], sh: [122, 35], hand: [126, 67], foot: [124, 116], foot2: [114, 114] },
+    props: [{ t: 'box', x: 108, y: 118, w: 44, h: 22 }],
+  },
+  sideHop: {
+    a: { ...front([124, 78], [106, 138]), foot2: [128, 122] },
+    b: { ...front([124, 78], [128, 122]), foot2: [106, 138] }, front: true, secs: 1.6,
+  },
+  shuffle: {
+    a: { hip: [100, 98], sh: [100, 66], hand: [128, 84], foot: [114, 138], foot2: [138, 134] },
+    b: { hip: [100, 98], sh: [100, 66], hand: [128, 84], foot: [138, 134], foot2: [114, 138] }, front: true, secs: 0.9,
+  },
+  lateralLunge: {
+    a: front([104, 72], [110, 138]),
+    b: { hip: [100, 106], sh: [100, 74], hand: [104, 90], foot: [142, 138], foot2: [120, 138] }, front: true,
+  },
+  skaterSquat: {
+    a: stand([128, 68], { foot2: [80, 126] }),
+    b: { hip: [80, 112], sh: [102, 89], hand: [134, 92], foot: FOOT, foot2: [44, 134] },
+  },
+  sidePlank: {
+    a: { hip: [84, 128], sh: [114, 117], hand: [122, 137], foot: [34, 137], hand2: [112, 84] },
+    b: { hip: [84, 121], sh: [113, 108], hand: [122, 137], foot: [34, 137], hand2: [112, 75] }, secs: 4,
+  },
+  cableSquat: { a: stand([116, 72]), b: deep([115, 102]), elbow: -1, props: [{ t: 'cable', from: [172, 136] }] },
+  pullThrough: { a: { hip: [78, 92], sh: [106, 77], hand: [84, 102], foot: FOOT }, b: stand([106, 88]), props: [{ t: 'cable', from: [28, 134] }] },
+  cableSplit: {
+    a: { hip: [90, 91], sh: [92, 59], hand: [108, 78], foot: [114, 138], foot2: [66, 136] },
+    b: { hip: [90, 112], sh: [92, 80], hand: [108, 99], foot: [114, 138], foot2: [66, 136] }, elbow: -1, props: [{ t: 'cable', from: [172, 136] }],
+  },
+  liftRotation: { a: { ...front([113, 84]), hand2: [87, 84] }, b: { ...front([86, 38]), hand2: [114, 38] }, front: true, props: [{ t: 'cable', from: [178, 134] }] },
+  chop: { a: { ...front([114, 38]), hand2: [86, 38] }, b: { ...front([87, 84]), hand2: [113, 84] }, front: true, props: [{ t: 'cable', from: [178, 14] }] },
+  antiRotation: { a: { ...front([103, 70]), hand2: [97, 70] }, b: { ...front([103, 76]), hand2: [97, 76] }, front: true, secs: 4, props: [{ t: 'cable', from: [178, 104] }] },
+  cuff: { a: { ...front([96, 76]), hand2: [116, 88] }, b: { ...front([129, 78]), hand2: [116, 88] }, front: true, props: [{ t: 'cable', from: [26, 84] }] },
+  wrist: { a: { hip: [84, 104], sh: [92, 73], hand: [116, 98], foot: [116, 138] }, b: { hip: [84, 104], sh: [92, 73], hand: [117, 91], foot: [116, 138] }, elbow: -1, props: [seat[0], seat[2], db] },
+  wristCable: { a: { hip: [84, 104], sh: [92, 73], hand: [116, 98], foot: [116, 138] }, b: { hip: [84, 104], sh: [92, 73], hand: [117, 91], foot: [116, 138] }, elbow: -1, props: [seat[0], seat[2], { t: 'cable', from: [160, 136] }] },
   backExt: {
     a: { hip: [96, 92], sh: [120, 113], hand: [112, 126], foot: [58, 128] },
     b: { hip: [96, 92], sh: [124, 77], hand: [116, 94], foot: [58, 128] },

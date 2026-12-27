@@ -16,7 +16,8 @@ function GoalForm({ onDone }: { onDone: () => void }) {
   const s = useStore();
   const me = useProfile();
   const taken = new Set(s.goals.filter((g) => g.profileId === me.id).map((g) => g.kind));
-  const all = Object.keys(GOAL_KINDS) as GoalKind[];
+  // Times played is no longer offered: it doesn't show whether the player improves. Old goals still work.
+  const all = (Object.keys(GOAL_KINDS) as GoalKind[]).filter((k) => k !== 'court');
   const mine = goalsFor(me.focus);
   const order = [...mine, ...all.filter((k) => !mine.includes(k))].filter((k) => !taken.has(k));
   const [kind, setKind] = useState<GoalKind>(order[0]);
@@ -36,15 +37,15 @@ function GoalForm({ onDone }: { onDone: () => void }) {
       ev.preventDefault();
       if (goal === undefined || (!goal && kind !== 'handicap')) return;
       update((x) => ({
-        goals: [...x.goals, { id: uid(), profileId: me.id, at: new Date().toISOString(), kind, target: goal, start: store(kind, start) }],
+        goals: [...x.goals, { id: uid(), profileId: me.id, at: new Date().toISOString(), kind, target: goal, start: store(kind, start) ?? known ?? undefined }],
         runPlans: plan && !x.runPlans[me.id] ? { ...x.runPlans, [me.id]: plan.id } : x.runPlans,
       }));
       onDone();
     }}>
       <Choice label="Type of goal" value={kind} onChange={(k) => { setKind(k); setTarget(undefined); setStart(undefined); }} options={shown.map((k) => [k, GOAL_KINDS[k].name])} />
       {!more && shown.length < order.length && <button type="button" className="link left" onClick={() => setMore(true)}>Show all goal types</button>}
-      <NumField key={`t${kind}`} label={def.ask} unit={def.unit === 'handicap' ? undefined : def.unit} whole={!['km', 'min', 'kg', 'handicap'].includes(def.unit)} max={def.max} value={target} onChange={setTarget} />
-      <NumField key={`s${kind}`} label={`${def.now} (optional)`} unit={def.unit === 'handicap' ? undefined : def.unit} whole={!['km', 'min', 'kg', 'handicap'].includes(def.unit)} max={def.max} value={start} onChange={setStart} />
+      <NumField key={`t${kind}`} label={def.ask} unit={def.unit === 'handicap' ? undefined : def.unit} whole={!['km', 'min', 'kg', 'handicap', 'km/h'].includes(def.unit)} max={def.max} value={target} onChange={setTarget} />
+      <NumField key={`s${kind}`} label={`${def.now} (optional)`} unit={def.unit === 'handicap' ? undefined : def.unit} whole={!['km', 'min', 'kg', 'handicap', 'km/h'].includes(def.unit)} max={def.max} value={start} onChange={setStart} />
       {e && !canDo(e, ownedSet(s)) && <p className="note">{e.name} needs equipment you haven't listed. <a href="#equipment">Add it to your list</a> so your trainer can include it.</p>}
       {plan && <p className="note">Your trainer will start you on "{plan.name}"{target! > 10 && !plan.id.startsWith('long') ? `, then build up to ${target} km` : ''}.</p>}
       <Compare now={now} target={goal} comparison={compare(def.benchmark, personOf(s, me.id))} show={(n) => showGoal(kind, n)} lower={def.lowerIsBetter} />
@@ -74,7 +75,7 @@ export function Goals() {
           return (
             <section key={g.id} className="goal">
               <h2>{def.name}: {showGoal(g.kind, g.target)}</h2>
-              <p>{done ? 'Reached. Time for a new target.' : now !== null ? `${g.kind === 'court' ? 'This week' : g.kind === 'handicap' ? 'Now' : 'Best so far'}: ${showGoal(g.kind, now)}` : 'Nothing logged yet.'}</p>
+              <p>{done ? 'Reached. Time for a new target.' : now !== null ? `${g.kind === 'court' ? 'This week' : g.kind === 'handicap' ? 'Now' : def.stat ? 'Average of your last three' : 'Best so far'}: ${showGoal(g.kind, now)}` : 'Nothing logged yet.'}</p>
               {!compare(def.benchmark, person).rows.length && <div className="meter"><i style={{ width: `${progress(g, now) * 100}%` }} /></div>}
               <Compare now={now} target={g.target} comparison={compare(def.benchmark, person)} show={(n) => showGoal(g.kind, n)} lower={def.lowerIsBetter} />
               {(person.age === undefined || !person.gender) && <p><a href="#profiles">Add your age and gender</a></p>}

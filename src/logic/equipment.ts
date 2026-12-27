@@ -12,7 +12,7 @@ const RULES: [RegExp, EquipId[]][] = [
   [/\bdips?\b/, ['dipbars']],
   [/\bbands?\b/, ['bands']],
   [/smith/, ['smith']],
-  [/\blats?\b|pull ?-?downs?/, ['latpulldown']],
+  [/\blats?\b|pull ?-?downs?|high pulley/, ['latpulldown']],
   [/(seated|low|cable)[\w ]*row\b|low pulley/, ['cablerow']],
   [/cable (tower|machine|cross ?over|station)|cross ?over|functional trainer/, ['cabletower']],
   [/leg press/, ['legpress']],

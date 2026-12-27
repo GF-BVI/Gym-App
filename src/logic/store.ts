@@ -9,12 +9,12 @@ export const emptyState = (): State => ({
   version: 1, profiles: [], activeId: '', 
   equipment: [{ id: 'bike', name: 'Reebok GSB One spinning bike', unlocks: ['spinbike'] },
     { id: 'homegym', name: KNOWN_GYMS[0].name, unlocks: KNOWN_GYMS[0].unlocks, stackKg: KNOWN_GYMS[0].stackKg }],
-  measurements: [], goals: [], courts: [],
+  measurements: [], goals: [], courts: [], checks: [], tests: [], matches: [],
   jumps: { barbell: 2.5, dumbbell: 2, kettlebell: 4, machine: 5 },
   programs: {}, drafts: {}, sessions: [], oneRms: [], runPlans: {}, runs: [], rides: [], ftps: [], levels: [],
 });
 
-const LISTS = ['profiles', 'equipment', 'measurements', 'goals', 'courts', 'sessions', 'oneRms', 'runs', 'rides', 'ftps', 'levels'] as const;
+const LISTS = ['profiles', 'equipment', 'measurements', 'goals', 'courts', 'checks', 'tests', 'matches', 'sessions', 'oneRms', 'runs', 'rides', 'ftps', 'levels'] as const;
 const MAPS = ['programs', 'drafts', 'runPlans', 'jumps'] as const;
 
 /** Data saved by the first preview, before typed equipment, goals and measurements. */
@@ -127,7 +127,7 @@ export function removeProfile(id: string) {
     return {
       profiles, activeId: s.activeId === id ? profiles[0]?.id ?? '' : s.activeId,
       sessions: not(s.sessions), oneRms: not(s.oneRms), runs: not(s.runs), rides: not(s.rides), ftps: not(s.ftps),
-      measurements: not(s.measurements), goals: not(s.goals), courts: not(s.courts),
+      measurements: not(s.measurements), goals: not(s.goals), courts: not(s.courts), checks: not(s.checks), tests: not(s.tests), matches: not(s.matches),
       programs: omit(s.programs), drafts: omit(s.drafts), runPlans: omit(s.runPlans),
     };
   });

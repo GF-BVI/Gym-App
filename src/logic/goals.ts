@@ -1,18 +1,23 @@
 import type { BenchmarkId, Person } from '../data/benchmarks';
+import type { TestKind } from './types';
 import { currentFtp } from './power';
 import { doneSets, maxHistory } from './strength';
-import type { Focus, GoalKind, MeasureId, Measurement, PersonGoal, State } from './types';
+import type { Focus, GoalKind, MeasureId, Measurement, PersonGoal, StatId, State } from './types';
 
 export interface GoalDef {
   name: string;
   /** The question the trainer asks. */
   ask: string;
   now: string;
-  unit: 'km' | 'min' | 'reps' | 's' | 'kg' | 'W' | 'a week' | 'handicap';
+  unit: 'km' | 'min' | 'reps' | 's' | 'kg' | 'W' | 'a week' | 'handicap' | '%' | 'a match' | 'of 18' | 'km/h' | 'm' | 'cm';
   max: number;
   benchmark: BenchmarkId;
   lowerIsBetter?: boolean;
   exerciseId?: string;
+  /** Follows a fitness test. */
+  test?: TestKind;
+  /** Follows the average of the last three matches that recorded it. */
+  stat?: StatId;
 }
 
 /** Times are stored in seconds and typed in minutes. */
@@ -21,6 +26,12 @@ export const GOAL_KINDS: Record<GoalKind, GoalDef> = {
   five: { name: '5 km time', ask: 'What 5 km time would you like?', now: 'Your 5 km time now', unit: 'min', max: 120, benchmark: 'five', lowerIsBetter: true },
   ten: { name: '10 km time', ask: 'What 10 km time would you like?', now: 'Your 10 km time now', unit: 'min', max: 240, benchmark: 'ten', lowerIsBetter: true },
   court: { name: 'Play each week', ask: 'How many times a week would you like to play?', now: 'Times you play now', unit: 'a week', max: 14, benchmark: 'court' },
+  firstserve: { name: 'First serves in', ask: 'What share of first serves would you like to land?', now: 'Your share now', unit: '%', max: 100, benchmark: 'own', stat: 'firstServe' },
+  serve: { name: 'Serve speed', ask: 'What serve speed would you like?', now: 'Your serve speed now', unit: 'km/h', max: 280, benchmark: 'own', test: 'serve' },
+  unforced: { name: 'Fewer unforced errors', ask: 'How many unforced errors a match would you like to get down to?', now: 'Unforced errors a match now', unit: 'a match', max: 199, benchmark: 'own', stat: 'unforced', lowerIsBetter: true },
+  greens: { name: 'Greens in regulation', ask: 'How many greens would you like to hit in 18 holes?', now: 'Greens you hit now', unit: 'of 18', max: 18, benchmark: 'own', stat: 'greens' },
+  carry: { name: 'Driver carry', ask: 'How far would you like to carry your driver?', now: 'Your carry now', unit: 'm', max: 400, benchmark: 'own', test: 'carry' },
+  longjump: { name: 'Standing long jump', ask: 'How far would you like to jump?', now: 'Your jump now', unit: 'cm', max: 400, benchmark: 'own', test: 'longjump' },
   handicap: { name: 'Golf handicap', ask: 'What handicap would you like to reach?', now: 'Your handicap now', unit: 'handicap', max: 54, benchmark: 'handicap', lowerIsBetter: true },
   ftp: { name: 'Cycling power', ask: 'What FTP in watts would you like to reach?', now: 'Your FTP now', unit: 'W', max: 600, benchmark: 'ftp' },
   pullup: { name: 'Pull-ups', ask: 'How many pull-ups in a row would you like to do?', now: 'Pull-ups you can do now', unit: 'reps', max: 100, benchmark: 'pullup', exerciseId: 'pullup' },
@@ -33,9 +44,9 @@ export const GOAL_KINDS: Record<GoalKind, GoalDef> = {
 
 export const FOCUS: Record<Focus, { name: string; goals: GoalKind[] }> = {
   running: { name: 'Running', goals: ['distance', 'five', 'ten', 'plank'] },
-  tennis: { name: 'Tennis', goals: ['court', 'distance', 'pushup', 'plank'] },
-  padel: { name: 'Padel', goals: ['court', 'distance', 'pushup', 'plank'] },
-  golf: { name: 'Golf', goals: ['handicap', 'court', 'plank', 'deadlift'] },
+  tennis: { name: 'Tennis', goals: ['firstserve', 'serve', 'longjump', 'distance', 'pushup'] },
+  padel: { name: 'Padel', goals: ['unforced', 'longjump', 'distance', 'pushup', 'plank'] },
+  golf: { name: 'Golf', goals: ['handicap', 'carry', 'greens', 'longjump', 'deadlift'] },
   cycling: { name: 'Cycling', goals: ['ftp', 'plank', 'squat'] },
   fitter: { name: 'Get fitter', goals: ['pushup', 'distance', 'plank'] },
   stronger: { name: 'Get stronger', goals: ['pullup', 'pushup', 'bench', 'squat', 'deadlift', 'plank'] },
@@ -60,7 +71,7 @@ export function showGoal(kind: GoalKind, value: number) {
     return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
   }
   const n = Math.round(value * 10) / 10;
-  return u === 'handicap' ? String(n) : `${n} ${u}`;
+  return u === 'handicap' ? String(n) : u === '%' ? `${n}%` : `${n} ${u}`;
 }
 
 const monday = (now: Date) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
@@ -78,6 +89,13 @@ export function currentFor(state: State, profileId: string, kind: GoalKind, goal
     const logged = state.courts.filter((c) => c.profileId === profileId && c.handicap !== undefined).sort((a, b) => b.at.localeCompare(a.at))[0];
     return logged?.handicap ?? goal?.start ?? null;
   }
+  if (def.stat) {
+    const last = state.courts.filter((c) => c.profileId === profileId && c.stats?.[def.stat!] !== undefined).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3);
+    return last.length ? last.reduce((n, c) => n + c.stats![def.stat!]!, 0) / last.length : goal?.start ?? null;
+  }
+  const tested = state.tests.filter((t) => t.profileId === profileId && t.kind === (def.test ?? kind)).map((t) => t.value);
+  if (def.test) return tested.length ? Math.max(...tested) : goal?.start ?? null;
+  if (kind === 'pushup' || kind === 'plank') found.push(...tested);
   if (kind === 'ftp') return currentFtp(state, profileId)?.watts ?? goal?.start ?? null;
   if (kind === 'distance') found.push(...runs.map((r) => r.km!));
   else if (kind === 'five' || kind === 'ten') {
@@ -100,7 +118,7 @@ export function reached(kind: GoalKind, now: number | null, target: number) {
 export function progress(goal: PersonGoal, now: number | null) {
   if (now === null) return 0;
   if (reached(goal.kind, now, goal.target)) return 1;
-  const from = GOAL_KINDS[goal.kind].lowerIsBetter ? goal.start ?? now : 0;
+  const from = goal.start ?? (GOAL_KINDS[goal.kind].lowerIsBetter ? now : 0);
   const share = (now - from) / (goal.target - from);
   return Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0;
 }

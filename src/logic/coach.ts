@@ -1,21 +1,22 @@
 import { planById, type RunSession } from '../data/running';
-import { FTP_TEST, WORKOUTS, type Workout } from '../data/rides';
+import { FTP_TEST, workoutById, WORKOUTS, type Workout } from '../data/rides';
 import { exerciseById } from '../data/exercises';
-import { currentFor, GOAL_KINDS, showGoal } from './goals';
+import { fitSessions, type FitSession } from '../data/fitness';
+import { STATS } from '../data/sports';
+import { TESTS } from '../data/tests';
+import { ZONES, type ZoneId } from '../data/zones';
+import { bodyNow, currentFor, FOCUS, GOAL_KINDS, MEASURES, showGoal } from './goals';
+import { daysAgo, dayPlan, localDay, sportsOf } from './planner';
 import { currentFtp } from './power';
 import { bestSet, tidy, workingMax } from './strength';
 import { nextDay, ownedSet } from './trainer';
-import type { State } from './types';
+import type { Focus, MeasureId, Profile, State } from './types';
 
+export { daysAgo, localDay };
 export type Kind = 'strength' | 'run' | 'ride' | 'court';
-export interface Activity { id: string; at: string; kind: Kind }
+export interface Activity { id: string; at: string; kind: Kind; mins?: number; effort?: number }
 
-export const localDay = (at: string | Date) => {
-  const d = new Date(at);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-};
 const DAY = 86400000;
-export const daysAgo = (at: string, now = new Date()) => Math.round((localDay(now).getTime() - localDay(at).getTime()) / DAY);
 
 /** Monday of the week, in local time. */
 export function weekStart(at: string | Date) {
@@ -25,9 +26,49 @@ export function weekStart(at: string | Date) {
 }
 
 export function activities(state: State, profileId: string): Activity[] {
-  const mine = <T extends { profileId: string; id: string; at: string }>(l: T[], kind: Kind) =>
-    l.filter((r) => r.profileId === profileId).map((r) => ({ id: r.id, at: r.at, kind }));
-  return [...mine(state.sessions, 'strength'), ...mine(state.runs, 'run'), ...mine(state.rides, 'ride'), ...mine(state.courts, 'court')].sort((a, b) => b.at.localeCompare(a.at));
+  const mine = <T extends { profileId: string; id: string; at: string; effort?: number }>(l: T[], kind: Kind, mins: (r: T) => number | undefined) =>
+    l.filter((r) => r.profileId === profileId).map((r) => ({ id: r.id, at: r.at, kind, mins: mins(r), effort: r.effort }));
+  return [
+    ...mine(state.sessions, 'strength', (r) => r.mins), ...mine(state.runs, 'run', (r) => r.secs / 60),
+    ...mine(state.rides, 'ride', (r) => r.secs / 60), ...mine(state.courts, 'court', (r) => r.mins),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** Session effort method: minutes times a 0 to 10 rating. Null when either is missing. */
+export const loadOf = (a: Activity) => (a.mins === undefined || a.effort === undefined ? null : Math.round(a.mins * a.effort));
+
+export interface WeekLoad { at: string; load: number; unrated: number }
+
+/** Training load for each of the last weeks, oldest first, starting with the first week that has a session. */
+export function weeklyLoad(state: State, profileId: string, now = new Date(), weeks = 8): WeekLoad[] {
+  const all = activities(state, profileId);
+  const rows = Array.from({ length: weeks }, (_, i) => {
+    const from = weekStart(now);
+    from.setDate(from.getDate() - 7 * (weeks - 1 - i));
+    const to = new Date(from);
+    to.setDate(to.getDate() + 7);
+    const week = all.filter((a) => new Date(a.at) >= from && new Date(a.at) < to);
+    return { at: from.toISOString(), load: week.reduce((n, a) => n + (loadOf(a) ?? 0), 0), unrated: week.filter((a) => loadOf(a) === null).length };
+  });
+  const first = rows.findIndex((r) => r.load > 0 || r.unrated > 0);
+  return first < 0 ? [] : rows.slice(first);
+}
+
+/** Planned minutes in each zone this week, from guided runs and rides. */
+export function zoneMinutes(state: State, profileId: string, now = new Date()): Record<ZoneId, number> {
+  const out: Record<ZoneId, number> = { z2: 0, z3: 0, vo2: 0 };
+  const from = weekStart(now);
+  const fits = fitSessions();
+  for (const r of [...state.runs, ...state.rides]) {
+    if (r.profileId !== profileId || new Date(r.at) < from || !r.workoutId) continue;
+    const w = fits.find((f) => f.id === r.workoutId) ?? workoutById(r.workoutId);
+    if (!w?.zone) continue;
+    const planned = w.steps.reduce((n, x) => n + x.secs, 0);
+    const main = w.steps.filter((x) => x.kind === 'work').reduce((n, x) => n + x.secs, 0);
+    // A session cut short counts for its share.
+    out[w.zone] += (main * Math.min(1, r.secs / planned)) / 60;
+  }
+  return out;
 }
 
 export function nextRun(state: State, profileId: string): RunSession | null {
@@ -36,43 +77,96 @@ export function nextRun(state: State, profileId: string): RunSession | null {
   return plan?.sessions.find((s) => !done.has(s.id)) ?? null;
 }
 
-export function nextRide(state: State, profileId: string): Workout {
-  const ftp = currentFtp(state, profileId);
-  if (!ftp) return FTP_TEST;
-  const rides = state.rides.filter((r) => r.profileId === profileId).sort((a, b) => b.at.localeCompare(a.at));
-  const last = rides.find((r) => WORKOUTS.some((w) => w.id === r.workoutId));
-  return WORKOUTS[(WORKOUTS.findIndex((w) => w.id === last?.workoutId) + 1) % WORKOUTS.length];
+/** An FTP older than eight weeks is due a new test. */
+export const FTP_DAYS = 56;
+
+/** Takes turns between one easy session and the next hard one, so two hard ones never follow each other. */
+function alternate<T extends { id: string }>(list: T[], easy: (t: T) => boolean, past: (string | undefined)[], onlyEasy: boolean): T {
+  const last = past.find((id) => list.some((t) => t.id === id));
+  const soft = list.find(easy)!;
+  if (onlyEasy || !last || !easy(list.find((t) => t.id === last)!)) return soft;
+  const hard = list.filter((t) => !easy(t));
+  const at = hard.findIndex((t) => t.id === past.find((id) => hard.some((h) => h.id === id)));
+  return hard[(at + 1) % hard.length];
 }
 
-export interface Suggestion { kind: Kind; title: string; why: string; href: string }
+/** True when the latest run or ride from the session lists was a hard one. */
+function lastWasHard(state: State, profileId: string): boolean {
+  const latest = [...state.runs, ...state.rides].filter((x) => x.profileId === profileId && x.workoutId).sort((a, b) => b.at.localeCompare(a.at))[0];
+  if (!latest) return false;
+  const fit = fitSessions().find((f) => f.id === latest.workoutId);
+  return fit ? !fit.easy : workoutById(latest.workoutId!)?.zone !== 'z2';
+}
 
-/** One suggestion for today: lift on fresh days, run or ride in between. */
+export function nextRide(state: State, profileId: string, now = new Date()): Workout {
+  const ftp = currentFtp(state, profileId);
+  const plan = dayPlan(state, profileId, now);
+  const gentle = !!plan.ease || plan.matchIn === 1 || lastWasHard(state, profileId);
+  if (!gentle && (!ftp || daysAgo(ftp.at, now) > FTP_DAYS)) return FTP_TEST;
+  const past = state.rides.filter((r) => r.profileId === profileId).sort((a, b) => b.at.localeCompare(a.at)).map((r) => r.workoutId);
+  return alternate(WORKOUTS, (w) => w.zone === 'z2', past, gentle);
+}
+
+export const fitFor = (state: State, profileId: string): FitSession[] => fitSessions(currentFor(state, profileId, 'five'));
+
+export function nextFit(state: State, profileId: string, now = new Date()): FitSession {
+  const p = state.profiles.find((x) => x.id === profileId)!;
+  const plan = dayPlan(state, profileId, now);
+  const court = sportsOf(p).some((x) => x !== 'golf');
+  const ready = p.level > 1 || (currentFor(state, profileId, 'distance') ?? 0) >= 5;
+  const past = state.runs.filter((r) => r.profileId === profileId).sort((a, b) => b.at.localeCompare(a.at)).map((r) => r.workoutId);
+  return alternate(fitFor(state, profileId).filter((f) => !f.court || court), (f) => !!f.easy, past, !ready || !!plan.ease || plan.matchIn === 1 || lastWasHard(state, profileId));
+}
+
+const wantsFit = (p: Profile) => p.focus.some((f: Focus) => f === 'running' || f === 'fitter' || f === 'tennis' || f === 'padel' || f === 'golf');
+
+export interface Suggestion { kind: Kind | 'plain'; title: string; why: string; href: string }
+
+/** A short, easy session that leaves room for something else the same day. */
+export const isLight = (a: Activity) => a.mins !== undefined && (a.mins < 30 || (a.mins <= 60 && a.effort !== undefined && a.effort <= 3));
+
+/** One suggestion for today: hard work away from matches, lift on fresh days, run or ride in between. */
 export function suggest(state: State, profileId: string, now = new Date()): Suggestion | null {
   const profile = state.profiles.find((p) => p.id === profileId)!;
   const all = activities(state, profileId);
-  const week = all.filter((a) => a.at >= weekStart(now).toISOString());
+  const today = all.filter((a) => daysAgo(a.at, now) === 0);
+  if (today.some((a) => !isLight(a))) return null;
+  const plan = dayPlan(state, profileId, now);
+  const did = new Set(today.map((a) => a.kind));
+  const bike = ownedSet(state).has('spinbike');
+  const easy = bike ? '#timer-ride-endurance' : '#timer-fit-z2-run';
+
+  if (plan.matchIn === 0 && !did.has('court'))
+    return { kind: 'plain', title: `${FOCUS[plan.sport!].name} today`, why: 'Save your legs for the game. Tap for a warm-up, then log how it went.', href: `#timer-warm-${plan.sport}` };
+  if (plan.ease?.startsWith('You reported pain'))
+    return { kind: 'plain', title: 'Rest or keep it gentle', why: `${plan.ease} If it is severe, or doesn't settle within a week or two, see a physiotherapist or doctor.`, href: '#body' };
+  if (plan.after)
+    return { kind: 'plain', title: 'Recover today', why: `Yesterday's ${FOCUS[plan.after.sport].name.toLowerCase()} was hard work. Rest, walk, or do an easy zone 2 session.`, href: easy };
+
+  const week = all.filter((a) => new Date(a.at) >= weekStart(now));
   const since = (k: Kind) => { const a = all.find((x) => x.kind === k); return a ? daysAgo(a.at, now) : 99; };
   const lifts = week.filter((a) => a.kind === 'strength').length;
   const day = nextDay(state, profileId);
   const run = nextRun(state, profileId);
-  const bike = ownedSet(state).has('spinbike');
-
-  if (all.some((a) => daysAgo(a.at, now) === 0)) return null;
   const options: (Suggestion & { score: number })[] = [];
-  if (day && lifts < profile.days)
+  const note = plan.ease ? ` ${plan.ease} One set less on each exercise.` : '';
+  if (day && lifts < profile.days && plan.lift)
     options.push({ kind: 'strength', title: day.name, href: '#strength', score: Math.min(since('strength'), 7) + 1,
-      why: all.some((a) => a.kind === 'strength') ? `Strength session ${lifts + 1} of ${profile.days} this week.` : 'Your first strength session. Start light and learn the movements.' });
-  if (run) options.push({ kind: 'run', title: run.title, href: '#run', score: Math.min(since('run'), 7), why: `Week ${run.week}, run ${run.day} of your plan.` });
+      why: (all.some((a) => a.kind === 'strength') ? `Strength session ${lifts + 1} of ${profile.days} this week.` : 'Your first strength session. Start light and learn the movements.') + note });
+  if (run && plan.matchIn !== 1) options.push({ kind: 'run', title: run.title, href: '#run', score: Math.min(since('run'), 7), why: `Week ${run.week}, run ${run.day} of your plan.` });
+  if (!run && wantsFit(profile)) {
+    const fit = nextFit(state, profileId, now);
+    options.push({ kind: 'run', title: fit.name, href: `#timer-fit-${fit.id}`, score: Math.min(since('run'), 7) - 0.5, why: `${fit.purpose} ${plan.matchIn === 1 ? 'Easy, because you play tomorrow.' : ''}`.trim() });
+  }
   if (bike) {
-    const ride = nextRide(state, profileId);
-    options.push({ kind: 'ride', title: ride.name, href: '#ride', score: Math.min(since('ride'), 7) - 1, why: ride.purpose });
+    const ride = nextRide(state, profileId, now);
+    options.push({ kind: 'ride', title: ride.name, href: '#ride', score: Math.min(since('ride'), 7) - 1, why: ride.id === FTP_TEST.id && currentFtp(state, profileId) ? 'Your last power test is more than eight weeks old, so your watt targets need a refresh.' : ride.purpose });
   }
   // The person's own sport comes first.
   options.forEach((o) => { if ((profile.focus.includes('running') && o.kind === 'run') || (profile.focus.includes('cycling') && o.kind === 'ride')) o.score += 2; });
   // Two strength days in a row are the last choice.
   if (since('strength') === 1) options.forEach((o) => { if (o.kind === 'strength') o.score = -5; });
-  options.sort((a, b) => b.score - a.score);
-  return options[0] ?? null;
+  return options.filter((o) => !did.has(o.kind as Kind)).sort((a, b) => b.score - a.score)[0] ?? null;
 }
 
 /** Plain-text summary to paste into a chat with Claude for a deeper review. */
@@ -98,5 +192,21 @@ export function summary(state: State, profileId: string, now = new Date()): stri
   const ftp = currentFtp(state, profileId);
   lines.push(`Rides: ${rides.length}${ftp ? `, FTP ${ftp.watts} W` : ''}`);
   for (const r of rides) if (r.avgWatts) lines.push(`- ${r.workoutId}: ${r.avgWatts} W average`);
+  const games = state.courts.filter((c) => c.profileId === profileId && c.at >= from);
+  lines.push(`Matches and rounds: ${games.length}`);
+  for (const c of games) {
+    const stats = STATS[c.sport].filter((x) => c.stats?.[x.id] !== undefined).map((x) => `${x.name.toLowerCase()} ${c.stats![x.id]}${x.unit ?? ''}`);
+    lines.push(`- ${c.sport}, ${c.mins} min${c.effort !== undefined ? `, effort ${c.effort}/10` : ''}${c.result ? `, ${c.result}` : ''}${c.handicap !== undefined ? `, handicap ${c.handicap}` : ''}${stats.length ? `, ${stats.join(', ')}` : ''}${c.pain ? `, pain: ${c.pain.toLowerCase()}` : ''}`);
+  }
+  const loads = weeklyLoad(state, profileId, now, 4);
+  if (loads.length) lines.push(`Weekly training load (minutes x effort): ${loads.map((l) => l.load).join(', ')}${loads.some((l) => l.unrated) ? ` (${loads.reduce((n, l) => n + l.unrated, 0)} sessions not rated)` : ''}`);
+  const zones = zoneMinutes(state, profileId, now);
+  if (zones.z2 + zones.z3 + zones.vo2) lines.push(`Guided zone minutes this week: ${(Object.keys(zones) as ZoneId[]).map((z) => `${ZONES[z].name} ${Math.round(zones[z])}`).join(', ')}`);
+  for (const t of state.tests.filter((x) => x.profileId === profileId && x.at >= from)) lines.push(`Test: ${TESTS[t.kind].name} ${tidy(t.value)} ${TESTS[t.kind].unit}`);
+  const checks = state.checks.filter((c) => c.profileId === profileId && c.at >= from);
+  if (checks.length) lines.push(`Morning checks: ${checks.length}, poor sleep ${checks.filter((c) => c.sleep === 1).length}, low energy ${checks.filter((c) => c.energy === 1).length}, sore legs ${checks.filter((c) => c.legs === 1).length}, pain ${checks.filter((c) => c.pain).length}`);
+  const body = bodyNow(state, profileId);
+  const known = (Object.keys(body) as MeasureId[]).filter((m) => body[m]);
+  if (known.length) lines.push(`Body: ${known.map((m) => `${MEASURES[m].name.toLowerCase()} ${tidy(body[m]!)} ${MEASURES[m].unit}`).join(', ')}`);
   return lines.join('\n');
 }

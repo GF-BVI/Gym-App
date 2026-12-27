@@ -18,10 +18,16 @@ const store = (c: Clock | null) => {
   try { if (c) localStorage.setItem(KEY, JSON.stringify(c)); else localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
 };
 
+/** "2 minutes 30 seconds", for the voice. */
+const spoken = (secs: number) => {
+  const m = Math.floor(secs / 60);
+  return [m ? `${m} minute${m === 1 ? '' : 's'}` : '', secs % 60 ? `${secs % 60} seconds` : ''].filter(Boolean).join(' ');
+};
+
 const elapsedOf = (c: Clock) => c.before + (c.since ? (Date.now() - c.since) / 1000 : 0);
 
-export function Player({ id, steps: base, target, onDone, exit, tone }: {
-  id: string; steps: Step[]; target?: (s: Step) => ReactNode; onDone: (secs: number) => void; exit: string; tone: string;
+export function Player({ id, steps: base, target, onDone, exit, tone, endNote, endLabel = 'Save' }: {
+  id: string; steps: Step[]; target?: (s: Step) => ReactNode; onDone: (secs: number) => void; exit: string; tone: string; endNote?: string; endLabel?: string;
 }) {
   const [clock, setClockState] = useState(() => restore(id));
   const [, tick] = useState(0);
@@ -83,7 +89,7 @@ export function Player({ id, steps: base, target, onDone, exit, tone }: {
     if (first && over) return;
     beep(over ? 660 : 880, 0.5);
     navigator.vibrate?.(step.kind === 'work' ? [200, 100, 200] : 300);
-    say(over ? 'Finished. Well done.' : `${step.label}, ${step.secs >= 60 ? `${Math.round(step.secs / 60)} minute${Math.round(step.secs / 60) === 1 ? '' : 's'}` : `${step.secs} seconds`}`);
+    say(over ? 'Finished. Well done.' : `${step.label}, ${spoken(step.secs)}`);
   });
 
   useEffect(() => {
@@ -115,7 +121,7 @@ export function Player({ id, steps: base, target, onDone, exit, tone }: {
         <h1>{over ? 'Finished' : step.label}</h1>
         <p className="clock" role="timer">{over ? fmtTime(elapsed - clock.skipped) : fmtTime(Math.ceil(left))}</p>
         {!over && target?.(step)}
-        <p className="next">{over ? 'Save it to your progress.' : next ? `Next: ${next.label}, ${fmtTime(next.secs)}` : 'Last part'}</p>
+        <p className="next">{over ? endNote ?? 'Save it to your progress.' : next ? `Next: ${next.label}, ${fmtTime(next.secs)}` : 'Last part'}</p>
       </div>
       <div className="track" aria-hidden="true">
         {steps.map((s, j) => <i key={j} className={s.kind} style={{ flexGrow: s.secs }}><b style={{ width: `${j < i || over ? 100 : j > i ? 0 : (1 - left / s.secs) * 100}%` }} /></i>)}
@@ -124,7 +130,7 @@ export function Player({ id, steps: base, target, onDone, exit, tone }: {
         {!over && <button className="big" onClick={toggle}>{running ? 'Pause' : elapsed > 0 ? 'Resume' : 'Start'}</button>}
         {!over && <button onClick={() => setClock({ ...clock, extra: { ...clock.extra, [i]: (clock.extra[i] ?? 0) + 60 } })}>Add 1 min</button>}
         {!over && <button onClick={() => jump(start + step.secs)}>Skip part</button>}
-        {over ? <button className="big" onClick={finish}>Save</button> : elapsed > 0 && <ConfirmButton className="" ask="Tap again to finish" onConfirm={finish}>Finish early</ConfirmButton>}
+        {over ? <button className="big" onClick={finish}>{endLabel}</button> : elapsed > 0 && <ConfirmButton className="" ask="Tap again to finish" onConfirm={finish}>Finish early</ConfirmButton>}
       </div>
       <p className="small">Keep this screen open. It stays on while the timer runs, and cues can go quiet if you lock the phone.</p>
     </main>

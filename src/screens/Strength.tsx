@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { exerciseById, type Exercise } from '../data/exercises';
 import { update, useProfile, useStore } from '../logic/store';
 import { bestSet, doneSets, sessionVolume, tidy } from '../logic/strength';
+import { dayPlan, sportsOf } from '../logic/planner';
+import { SportWhy } from './Sport';
 import { focusNames } from '../logic/goals';
 import { buildProgram, defaultItem, nextDay, nextTarget, ownedSet, PATTERN_WORDS, sportSlots, startSession, swaps, uid } from '../logic/trainer';
 import type { ExerciseLog, Program, ProgramItem, Session, SetLog } from '../logic/types';
 import { Still } from '../ui/Figure';
-import { Band, ConfirmButton, fmtTime, NumField } from '../ui/kit';
+import { Band, ConfirmButton, EffortField, fmtTime, NumField } from '../ui/kit';
 import { ExerciseList } from './Library';
 
 const unitOf = (i: ProgramItem) => (exerciseById.get(i.exerciseId)?.load === 'time' ? ' s' : ' reps');
@@ -17,20 +19,22 @@ export function Strength() {
   const program = s.programs[me.id];
   const draft = s.drafts[me.id];
   const next = nextDay(s, me.id);
+  const sports = sportsOf(me);
+  const plan = dayPlan(s, me.id);
   const slots = sportSlots(me.focus, me.days);
   const extras = slots.length > 0 && new Intl.ListFormat('en').format(slots.map((p) => PATTERN_WORDS[p] ?? p));
   const build = () => update((x) => ({ programs: { ...x.programs, [me.id]: buildProgram(me, ownedSet(x), x) } }));
   const blank = () => update((x) => ({ programs: { ...x.programs, [me.id]: { id: uid(), createdAt: new Date().toISOString(), days: [{ id: uid(), name: 'Day 1', items: [] }] } } }));
   const begin = (id: string) => {
     const day = program!.days.find((d) => d.id === id)!;
-    update((x) => ({ drafts: { ...x.drafts, [me.id]: startSession(x, me.id, day) } }));
+    update((x) => ({ drafts: { ...x.drafts, [me.id]: startSession(x, me.id, day, plan.ease) } }));
     location.hash = '#workout';
   };
 
   if (!program) {
     return (
       <>
-        <Band tone="strength" title="Your strength program"><p>Your trainer picks exercises for {me.days} days a week from the equipment you own, then adjusts weights and reps from what you log.</p>{extras && <p>For {focusNames(me.focus)}, it puts extra focus on {extras}.</p>}</Band>
+        <Band tone="strength" title="Your strength program"><p>Your trainer picks exercises for {me.days} days a week from the equipment you own, then adjusts weights and reps from what you log.</p>{sports.length > 0 && <p>You get your own {new Intl.ListFormat('en').format(sports)} sessions, with power work first.</p>}{extras && <p>For {focusNames(me.focus)}, it puts extra focus on {extras}.</p>}</Band>
         <main className="stack">
           {![...ownedSet(s)].some((o) => o !== 'spinbike' && o !== 'treadmill') && <p className="note">You haven't listed any strength equipment, so this will be a bodyweight program. <a href="#equipment">List your equipment first</a></p>}
           <button className="primary" onClick={build}>Build my program</button>
@@ -47,10 +51,14 @@ export function Strength() {
         {draft ? <a className="button light" href="#workout">Continue</a> : next && next.items.length > 0 && <button className="light" onClick={() => begin(next.id)}>Start workout</button>}
       </Band>
       <main>
+        {!draft && plan.ease && <p className="note">{plan.ease} This session will have one set less on each exercise.</p>}
+        {!draft && !plan.lift && <p className="note">You play {plan.matchIn === 0 ? 'today' : 'tomorrow'}, so your trainer would rest from strength work. <a href="#matches">Season planner</a></p>}
+        {sports.length > 0 && !program.days.some((d) => d.sport) && <p className="note">Golf, tennis and padel now have their own sessions. Tap Build a new program below to get them.</p>}
         {extras && <p className="small">For {focusNames(me.focus)}, your trainer looks after {extras}.</p>}
         {program.days.map((d) => (
           <section key={d.id}>
             <h2 className="row"><span>{d.name}</span>{!draft && d.id !== next?.id && d.items.length > 0 && <button className="link" onClick={() => begin(d.id)}>Do this one</button>}</h2>
+            {d.sport && <p><a href={`#timer-warm-${d.sport}`}>Warm up for {d.sport} first</a></p>}
             <div className="exercises">
               {d.items.map((i) => {
                 const e = exerciseById.get(i.exerciseId);
@@ -60,6 +68,7 @@ export function Strength() {
               })}
               {!d.items.length && <p>No exercises yet.</p>}
             </div>
+            {d.sport && <SportWhy sport={d.sport} />}
           </section>
         ))}
         <div className="actions">
@@ -138,6 +147,24 @@ function RestTimer({ until, onEnd }: { until: number; onEnd: () => void }) {
   return <div className="restbar" role="timer"><span>Rest</span><b>{fmtTime(left)}</b><button onClick={onEnd}>Skip</button></div>;
 }
 
+/** Time and effort for the session just saved. */
+function Rate({ id }: { id: string }) {
+  const s = useStore();
+  const x = s.sessions.find((o) => o.id === id);
+  if (!x) return null;
+  const patch = (p: Partial<Session>) => update((y) => ({ sessions: y.sessions.map((o) => (o.id === id ? { ...o, ...p } : o)) }));
+  return (
+    <section>
+      <h2>Rate this workout</h2>
+      <div className="two">
+        <NumField whole label="Time" unit="min" max={600} value={x.mins} onChange={(mins) => patch({ mins })} />
+        <EffortField label="Effort" value={x.effort} onChange={(effort) => patch({ effort })} />
+      </div>
+      <p className="small gap">Time and effort give your training load, which you can see under Progress.</p>
+    </section>
+  );
+}
+
 export function Workout() {
   const s = useStore();
   const me = useProfile();
@@ -151,9 +178,10 @@ export function Workout() {
     const volume = sessionVolume(done.session);
     return (
       <>
-        <Band tone="strength" title="Workout saved"><p>{sets} sets{volume ? `, ${Math.round(volume).toLocaleString()} kg lifted in total` : ''}.</p></Band>
+        <Band tone="strength" title="Workout saved"><p>{sets} set{sets === 1 ? '' : 's'}{volume ? `, ${Math.round(volume).toLocaleString()} kg lifted in total` : ''}.</p></Band>
         <main>
           {done.records.length > 0 && <section><h2>New personal bests</h2><ul>{done.records.map((r) => <li key={r}>{r}</li>)}</ul></section>}
+          <Rate id={done.session.id} />
           <section>
             <h2>What changes next time</h2>
             {done.session.items.map((i) => <p key={i.exerciseId}><b>{exerciseById.get(i.exerciseId)!.name}.</b> {nextTarget(s, me.id, i).why}</p>)}
@@ -170,7 +198,9 @@ export function Workout() {
   const drop = () => update((x) => { const { [me.id]: _, ...drafts } = x.drafts; return { drafts }; });
   const count = draft.items.reduce((n, i) => n + doneSets(i.log).length, 0);
   const finish = () => {
-    const session: Session = { ...draft, items: draft.items.map((i) => ({ ...i, advice: undefined, log: doneSets(i.log) })).filter((i) => i.log.length) };
+    const spent = Math.round((Date.now() - new Date(draft.at).getTime()) / 60000);
+    // A workout left open for hours has no honest duration.
+    const session: Session = { ...draft, mins: spent >= 1 && spent <= 180 ? spent : undefined, items: draft.items.map((i) => ({ ...i, advice: undefined, log: doneSets(i.log) })).filter((i) => i.log.length) };
     const records = session.items.flatMap((i) => {
       const old = bestSet(s, me.id, i.exerciseId);
       const top = i.log.reduce((a, b) => (b.kg > a.kg || (b.kg === a.kg && b.reps > a.reps) ? b : a));
@@ -191,21 +221,23 @@ export function Workout() {
   if (adding) return <><Band tone="strength" title="Add an exercise"><button className="light" onClick={() => setAdding(false)}>Back to workout</button></Band><main><ExerciseList onPick={add} /></main></>;
   return (
     <>
-      <Band tone="strength" title={draft.name} back="#strength"><p>Tick each set when it's done. Everything saves as you go.</p></Band>
+      <Band tone="strength" title={draft.name} back="#strength">{draft.ease && <p>Lighter today. {draft.ease}</p>}<p>Tick each set when it's done. Everything saves as you go.</p></Band>
       <main className={rest ? 'resting' : undefined}>
         {draft.items.map((i) => {
           const e = exerciseById.get(i.exerciseId)!;
-          const weighted = e.load !== 'body' && e.load !== 'time';
+          const power = e.pattern === 'power';
+          // Bodyweight exercises take added weight, such as a vest or belt.
+          const weighted = e.load !== 'time' && !power;
           return (
             <section key={e.id} className="lift">
               <a className="lift-head" href={`#exercise-${e.id}`}><Still id={e.anim} t={0.8} /><span><b>{e.name}</b><small>How to do it</small></span></a>
               {i.advice && <p className="advice">{i.advice}</p>}
               <div className={`sets${weighted ? '' : ' nokg'}`}>
-                <div className="sets-head" aria-hidden="true"><span>Set</span>{weighted && <span>kg</span>}<span>{e.load === 'time' ? 'Seconds' : 'Reps'}</span><span>Effort</span><span>Done</span></div>
+                <div className="sets-head" aria-hidden="true"><span>Set</span>{weighted && <span>{e.load === 'body' ? '+ kg' : 'kg'}</span>}<span>{e.load === 'time' ? 'Seconds' : 'Reps'}</span><span>Effort</span><span>Done</span></div>
                 {i.log.map((l, n) => (
                   <div key={n} className={l.done ? 'done' : undefined}>
                     <span>{n + 1}</span>
-                    {weighted && <NumField hideLabel label={`Set ${n + 1} weight in kg`} max={1000} value={l.kg || undefined} onChange={(v) => setItems((all) => all.map((o) => (o.exerciseId === e.id ? { ...o, log: o.log.map((m, j) => (j === n || (j > n && !m.done && m.kg === l.kg) ? { ...m, kg: v ?? 0 } : m)) } : o)))} />}
+                    {weighted && <NumField hideLabel label={`Set ${n + 1} ${e.load === 'body' ? 'added weight' : 'weight'} in kg`} max={1000} value={l.kg || undefined} onChange={(v) => setItems((all) => all.map((o) => (o.exerciseId === e.id ? { ...o, log: o.log.map((m, j) => (j === n || (j > n && !m.done && m.kg === l.kg) ? { ...m, kg: v ?? 0 } : m)) } : o)))} />}
                     <NumField hideLabel whole label={`Set ${n + 1} ${e.load === 'time' ? 'seconds' : 'reps'}`} max={999} value={l.reps} onChange={(v) => patchSet(e.id, n, { reps: v ?? 0 })} />
                     <select aria-label={`Set ${n + 1} effort`} value={l.effort ?? ''} onChange={(ev) => patchSet(e.id, n, { effort: ev.target.value ? Number(ev.target.value) : undefined })}>
                       <option value="">Rate</option><option value="6">Easy</option><option value="8">Good</option><option value="9">Hard</option><option value="10">All-out</option>

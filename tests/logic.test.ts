@@ -6,11 +6,16 @@ import { EQUIPMENT } from '../src/data/equipment';
 import { knownGym, recognise } from '../src/logic/equipment';
 import { currentFor, goalsFor, progress } from '../src/logic/goals';
 import { planById, planFor, RUN_PLANS, totalSecs } from '../src/data/running';
+import { SPORT_SESSIONS, WARMUPS } from '../src/data/sports';
+import { fitSessions } from '../src/data/fitness';
+import { activities, nextFit, nextRide, suggest, summary, weeklyLoad, zoneMinutes } from '../src/logic/coach';
+import { heartRange, maxHeart } from '../src/logic/heart';
+import { coming, dayPlan, testDueIn } from '../src/logic/planner';
 import { WORKOUTS } from '../src/data/rides';
 import { ftpFrom20, levelFor, zones } from '../src/logic/power';
 import { emptyState, parseState } from '../src/logic/store';
 import { bestSet, estimate1Rm, maxHistory } from '../src/logic/strength';
-import { buildProgram, nextDay, nextTarget, ownedSet, sportSlots, styleOf } from '../src/logic/trainer';
+import { buildProgram, nextDay, nextTarget, ownedSet, sportSlots, startSession, styleOf } from '../src/logic/trainer';
 import type { PersonGoal, Profile, SetLog, State } from '../src/logic/types';
 
 const profile: Profile = { id: 'p', name: 'Test', focus: ['muscle'], level: 2, days: 3 };
@@ -25,6 +30,7 @@ describe('library', () => {
   it('has unique ids and usable content', () => {
     expect(exerciseById.size).toBe(EXERCISES.length);
     for (const e of EXERCISES) expect(e.cues.length).toBe(3);
+    for (const id of Object.values(SPORT_SESSIONS).flat(2).flatMap((p) => p.pick)) expect(exerciseById.has(id), id).toBe(true);
   });
   it('keeps every limb reachable in both poses', () => {
     for (const [id, anim] of Object.entries(ANIMATIONS) as [string, Anim][])
@@ -170,7 +176,7 @@ describe('goals', () => {
     }
     expect(styleOf(['running', 'stronger'])).toBe('strength');
     expect(styleOf(['padel', 'fitter'])).toBe('fitness');
-    expect(sportSlots(['running', 'golf'], 3).slice(0, 2)).toEqual(['calves', 'core']);
+    expect(sportSlots(['running', 'golf'], 3).slice(0, 2)).toEqual(['calves', 'lunge']);
     expect(goalsFor(['running', 'stronger']).slice(0, 2)).toEqual(['distance', 'pullup']);
   });
   it('keeps a single choice saved by the last version', () => {
@@ -257,4 +263,140 @@ describe('body fat estimate', () => {
     expect(navyBodyFat('female', { waist: 71, neck: 32 }, 165)).toBeNull();
     expect(navyBodyFat('male', { waist: 38, neck: 40 }, 180)).toBeNull();
   });
+});
+
+describe('sport sessions', () => {
+  const owned = ownedSet(emptyState());
+  const names = (p: ReturnType<typeof buildProgram>) => p.days.map((d) => d.name);
+  it('builds two sessions for one sport, around general days', () => {
+    expect(names(buildProgram({ ...profile, focus: ['golf'] }, owned))).toEqual(['Golf session', 'Full body A', 'Golf session']);
+    expect(names(buildProgram({ ...profile, focus: ['tennis', 'padel'], days: 2 }, owned))).toEqual(['Tennis session', 'Padel session']);
+    expect(names(buildProgram({ ...profile, focus: ['tennis', 'padel', 'golf', 'stronger'], days: 2 }, owned))).toEqual(['Tennis session', 'Full body A', 'Padel session', 'Golf session']);
+  });
+  it('matches the researched starter session on the home gym, power first', () => {
+    const ids = (focus: 'golf' | 'tennis' | 'padel', level: 1 | 2) => buildProgram({ ...profile, focus: [focus], level }, owned).days[0].items.map((i) => i.exerciseId);
+    expect(ids('golf', 2)).toEqual(['squat-jump', 'pull-through', 'chest-press-machine', 'lat-pulldown', 'pulley-rotation', 'side-plank']);
+    expect(ids('golf', 1)[0]).toBe('step-up');
+    expect(ids('tennis', 2)).toEqual(['side-hop', 'cable-split-squat', 'chest-press-machine', 'cable-row', 'pulley-rotation', 'pulley-external-rotation', 'bw-calf']);
+    expect(ids('padel', 1)).toEqual(['side-shuffle', 'lateral-lunge', 'chest-press-machine', 'cable-row', 'pulley-hold', 'pulley-external-rotation', 'pulley-wrist-extension']);
+  });
+  it('gives the home gym loaded legs on general days', () => {
+    const p = buildProgram(profile, owned);
+    const legs = p.days.flatMap((d) => d.items).map((i) => exerciseById.get(i.exerciseId)!).filter((e) => ['squat', 'hinge', 'lunge'].includes(e.pattern));
+    expect(legs.length).toBeGreaterThan(0);
+    for (const e of legs) expect(e.load, e.id).toBe('machine');
+  });
+  it('swaps a goal exercise in for the part it matches', () => {
+    const goals: PersonGoal[] = [{ id: 'g', profileId: 'p', at: 'x', kind: 'pullup', target: 10, start: 3 }];
+    const p = { ...profile, focus: ['golf' as const], days: 2 as const };
+    const day = buildProgram(p, new Set([...owned, 'pullupbar']), { ...emptyState(), profiles: [p], goals }).days[0];
+    expect(day.items.map((i) => i.exerciseId)).toContain('pullup');
+    expect(day.items.map((i) => i.exerciseId)).not.toContain('lat-pulldown');
+  });
+  it('keeps warm-ups between five and ten minutes', () => {
+    for (const w of Object.values(WARMUPS)) { expect(totalSecs(w)).toBeGreaterThanOrEqual(300); expect(totalSecs(w)).toBeLessThanOrEqual(600); }
+  });
+  it('never adds volume to power work', () => {
+    const it = { exerciseId: 'squat-jump', sets: 3, min: 3, max: 5 };
+    expect(nextTarget(withSets([set(0, 5), set(0, 5), set(0, 5)], it), 'p', it).reps).toBe(3);
+  });
+});
+
+describe('match planning', () => {
+  const now = new Date(2026, 0, 14, 9); // a Wednesday
+  const day = (d: number, h = 18) => new Date(2026, 0, 14 + d, h).toISOString();
+  const person = { ...profile, focus: ['tennis' as const], days: 2 as const };
+  const base = (): State => ({ ...emptyState(), profiles: [person], activeId: 'p', programs: { p: buildProgram(person, new Set()) } });
+  const match = (date: string, big = false) => ({ id: date, profileId: 'p', date, sport: 'tennis' as const, big });
+  it('keeps strength away from the day of a match and the day before', () => {
+    expect(dayPlan({ ...base(), matches: [match('2026-01-14')] }, 'p', now)).toMatchObject({ matchIn: 0, lift: false });
+    expect(dayPlan({ ...base(), matches: [match('2026-01-15')] }, 'p', now)).toMatchObject({ matchIn: 1, lift: false });
+    expect(dayPlan({ ...base(), matches: [match('2026-01-16')] }, 'p', now)).toMatchObject({ matchIn: 2, lift: true });
+    expect(suggest({ ...base(), matches: [match('2026-01-15')] }, 'p', now)?.kind).not.toBe('strength');
+    expect(suggest({ ...base(), matches: [match('2026-01-14')] }, 'p', now)?.title).toBe('Tennis today');
+  });
+  it('knows the usual playing days', () =>
+    expect(coming({ ...base(), profiles: [{ ...person, playDays: [5] }] }, 'p', now).map((m) => m.in)).toEqual([2]));
+  it('still fits strength in, lighter, for someone who plays most days', () => {
+    const s = { ...base(), profiles: [{ ...person, playDays: [1, 2, 4, 6] }] };
+    expect(dayPlan(s, 'p', now)).toMatchObject({ matchIn: 1, lift: true, ease: 'You play tomorrow.' });
+  });
+  it('eases the last week before a main event', () => {
+    const plan = dayPlan({ ...base(), matches: [match('2026-01-20', true)] }, 'p', now);
+    expect(plan.ease).toBe('Your main event is in 6 days.');
+    const s = base();
+    expect(startSession(s, 'p', s.programs.p.days[0], plan.ease).items[0].log).toHaveLength(2);
+  });
+  it('suggests recovery after a hard match, but not after an easy round of golf', () => {
+    const court = { id: 'c', profileId: 'p', at: day(-1), sport: 'tennis' as const, mins: 180 };
+    expect(suggest({ ...base(), courts: [court] }, 'p', now)?.title).toBe('Recover today');
+    expect(suggest({ ...base(), courts: [{ ...court, sport: 'golf', mins: 240, effort: 3 }] }, 'p', now)?.title).not.toBe('Recover today');
+  });
+  it('is not done for the day after a short game', () => {
+    const court = { id: 'c', profileId: 'p', at: day(0, 8), sport: 'tennis' as const, mins: 20 };
+    expect(suggest({ ...base(), courts: [court] }, 'p', now)).not.toBeNull();
+    expect(suggest({ ...base(), courts: [{ ...court, mins: 90 }] }, 'p', now)).toBeNull();
+  });
+  it('listens to the morning check', () => {
+    const check = { id: 'k', profileId: 'p', at: day(0, 7), sleep: 1 as const, energy: 1 as const, legs: 3 as const };
+    expect(dayPlan({ ...base(), checks: [check] }, 'p', now).ease).toBe('Your morning check was low.');
+    expect(suggest({ ...base(), checks: [{ ...check, pain: 'Elbow' }] }, 'p', now)?.title).toBe('Rest or keep it gentle');
+  });
+  it('asks for tests again after six weeks', () => {
+    const tested = (at: string): State => ({ ...base(), tests: [{ id: 't', profileId: 'p', at, kind: 'plank', value: 60 }] });
+    expect(testDueIn(base(), 'p', now)).toBeNull();
+    expect(testDueIn(tested(day(-42)), 'p', now)).toBe(0);
+    expect(testDueIn(tested(day(-10)), 'p', now)).toBe(32);
+  });
+});
+
+describe('training load and zones', () => {
+  const now = new Date(2026, 0, 14, 9);
+  const at = new Date(2026, 0, 13, 18).toISOString();
+  const person = { ...profile, bornYear: 1986 };
+  const base = (): State => ({ ...emptyState(), profiles: [person], activeId: 'p' });
+  it('multiplies minutes by effort across activities', () => {
+    const s: State = { ...base(), courts: [{ id: 'c', profileId: 'p', at, sport: 'tennis', mins: 90, effort: 6 }], sessions: [{ id: 's', profileId: 'p', at, name: 'A', mins: 45, effort: 5, items: [] }], runs: [{ id: 'r', profileId: 'p', at, secs: 1800 }] };
+    expect(weeklyLoad(s, 'p', now)).toMatchObject([{ load: 765, unrated: 1 }]);
+    expect(activities(s, 'p')).toHaveLength(3);
+    expect(summary(s, 'p', now)).toContain('Matches and rounds: 1');
+  });
+  it('works out heart rate ranges from age or a measured maximum', () => {
+    expect(maxHeart(person, now)).toEqual({ bpm: 180, measured: false });
+    expect(heartRange(person, 'z2', now)).toEqual([108, 126]);
+    expect(heartRange({ ...person, maxHr: 190 }, 'z3', now)).toEqual([133, 152]);
+    expect(maxHeart(profile, now)).toBeNull();
+  });
+  it('keeps ride targets inside the zone they are named after', () => {
+    const range = { z2: [0.56, 0.75], z3: [0.76, 0.9], vo2: [1.06, 1.2] };
+    for (const w of WORKOUTS) if (w.zone) for (const x of w.steps) if (x.kind === 'work') { expect(x.ftp, w.id).toBeGreaterThanOrEqual(range[w.zone][0]); expect(x.ftp, w.id).toBeLessThanOrEqual(range[w.zone][1]); }
+  });
+  it('takes turns between easy and hard cardio', () => {
+    const s = base();
+    expect(nextFit(s, 'p', now).id).toBe('z2-run');
+    s.runs = [{ id: 'a', profileId: 'p', at, secs: 3000, workoutId: 'z2-run' }];
+    expect(nextFit(s, 'p', now).id).toBe('laps-400');
+    s.runs.push({ id: 'b', profileId: 'p', at: new Date(2026, 0, 13, 20).toISOString(), secs: 2000, workoutId: 'laps-400' });
+    expect(nextFit(s, 'p', now).id).toBe('z2-run');
+    expect(nextFit({ ...s, profiles: [{ ...person, level: 1 }], runs: s.runs.slice(0, 1) }, 'p', now).id).toBe('z2-run');
+  });
+  it('follows a hard ride with an easy run', () => {
+    const s: State = { ...base(), runs: [{ id: 'a', profileId: 'p', at, secs: 3000, workoutId: 'z2-run' }] };
+    const later = new Date(2026, 0, 13, 20).toISOString();
+    s.rides = [{ id: 'r', profileId: 'p', at: later, secs: 2400, workoutId: 'vo2' } as State['rides'][number]];
+    expect(nextFit(s, 'p', now).id).toBe('z2-run');
+  });
+  it('counts the zone minutes that were done', () => {
+    const s: State = { ...base(), runs: [{ id: 'a', profileId: 'p', at, secs: 3000, workoutId: 'z2-run' }] };
+    expect(zoneMinutes(s, 'p', now)).toEqual({ z2: 40, z3: 0, vo2: 0 });
+  });
+  it('asks for a new power test after eight weeks', () => {
+    const ftp = (d: number): State => ({ ...base(), ftps: [{ id: 'f', profileId: 'p', at: new Date(2026, 0, 14 - d).toISOString(), watts: 200 }] });
+    expect(nextRide(ftp(60), 'p', now).id).toBe('ftp-test');
+    expect(nextRide(ftp(20), 'p', now).id).toBe('endurance');
+  });
+  it('times laps from the 5 km pace', () =>
+    expect(fitSessions(1500).find((f) => f.id === 'laps-400')!.steps[1].secs).toBe(120));
+  it('starts goal progress from the starting level', () =>
+    expect(progress({ id: 'g', profileId: 'p', at: 'x', kind: 'pullup', target: 10, start: 8 }, 8)).toBe(0));
 });

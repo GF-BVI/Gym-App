@@ -43,12 +43,13 @@ export const EQUIPMENT: EquipmentItem[] = [
 export const equipmentName = (id: EquipId) => EQUIPMENT.find((e) => e.id === id)?.name ?? id;
 
 /** Home gyms with known stations, so that the name alone is enough. */
-export const KNOWN_GYMS: { match: RegExp; name: string; unlocks: EquipId[]; stackKg: number; source: string; url: string }[] = [
+export const KNOWN_GYMS: { match: RegExp; name: string; unlocks: EquipId[]; stackKg: number; maxUserKg: number; source: string; url: string }[] = [
   {
     match: /\bhs\b.*(fitness|gym)|club gym|head ?start/i,
     name: 'HS Fitness Club Gym',
     unlocks: ['chestpress', 'pecdeck', 'latpulldown', 'cablerow', 'legext', 'legcurl', 'preacher'],
     stackKg: 60,
+    maxUserKg: 110,
     source: 'PriceCheck listing',
     url: 'https://www.pricecheck.co.za/offers/150667637/HS+Fitness+Club+Gym',
   },

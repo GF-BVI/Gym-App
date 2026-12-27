@@ -75,7 +75,7 @@ function Item({ item }: { item: OwnedEquipment }) {
     <article className="kit">
       <div className="row"><h3>{item.name}</h3><ConfirmButton ask="Tap to remove" onConfirm={() => update((x) => ({ equipment: x.equipment.filter((o) => o.id !== item.id) }))}>Remove</ConfirmButton></div>
       {item.unlocks.length > 0 && (ask || item.unlocks.length > 1) && <p className="small">Counts as: {item.unlocks.map((u) => equipmentName(u).toLowerCase()).join(', ')}.{item.stackKg ? ` Weight stack: ${item.stackKg} kg.` : ''}</p>}
-      {gym && item.stackKg && <p className="small">Filled in from a <a href={gym.url} target="_blank" rel="noreferrer">{gym.source}</a>. Check it against your machine.</p>}
+      {gym && item.stackKg && <p className="small">Filled in from a <a href={gym.url} target="_blank" rel="noreferrer">{gym.source}</a>. Check it against your machine. The listing gives a maximum user weight of {gym.maxUserKg} kg.</p>}
       {!item.unlocks.length && <p className="small">{ask ? 'Which stations does it have?' : 'I don\'t know this one yet. What can you do with it?'}</p>}
       {!open ? <button className="link left" onClick={() => setOpen(true)}>Change what it does</button> : (
         <div className="stack">

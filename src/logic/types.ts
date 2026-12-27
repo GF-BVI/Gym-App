@@ -17,6 +17,10 @@ export interface Profile {
   bornYear?: number;
   gender?: Gender;
   heightCm?: number;
+  /** Days of the week the person usually plays, 0 is Sunday. */
+  playDays?: number[];
+  /** Measured maximum heart rate, when known. */
+  maxHr?: number;
 }
 
 export interface OwnedEquipment {
@@ -32,7 +36,7 @@ export interface OwnedEquipment {
 export type MeasureId = 'weight' | 'waist' | 'hips' | 'chest' | 'arm' | 'thigh' | 'calf' | 'neck' | 'fat';
 export interface Measurement { id: string; profileId: string; at: string; values: Partial<Record<MeasureId, number>> }
 
-export type GoalKind = 'distance' | 'five' | 'ten' | 'court' | 'handicap' | 'ftp' | 'pullup' | 'pushup' | 'plank' | 'bench' | 'squat' | 'deadlift';
+export type GoalKind = 'distance' | 'five' | 'ten' | 'court' | 'firstserve' | 'unforced' | 'greens' | 'serve' | 'carry' | 'longjump' | 'handicap' | 'ftp' | 'pullup' | 'pushup' | 'plank' | 'bench' | 'squat' | 'deadlift';
 export interface PersonGoal {
   id: string;
   profileId: string;
@@ -43,7 +47,25 @@ export interface PersonGoal {
   start?: number;
 }
 export type Sport = 'tennis' | 'padel' | 'golf';
-export interface Court { id: string; profileId: string; at: string; sport: Sport; mins: number; handicap?: number }
+export type StatId = 'firstServe' | 'doubleFaults' | 'unforced' | 'netPoints' | 'fairways' | 'greens' | 'putts';
+/** A match, game or round. */
+export interface Court {
+  id: string; profileId: string; at: string; sport: Sport; mins: number; handicap?: number;
+  effort?: number; result?: 'won' | 'lost'; stats?: Partial<Record<StatId, number>>;
+  hr?: number;
+  /** Where it hurt, if anywhere. */
+  pain?: string;
+}
+
+export type Mark = 1 | 2 | 3;
+/** Morning check. 3 is good, 1 is poor. */
+export interface Check { id: string; profileId: string; at: string; sleep: Mark; energy: Mark; legs: Mark; pain?: string; sleepHours?: number; restingHr?: number }
+
+export type TestKind = 'longjump' | 'shuttle' | 'pushup' | 'plank' | 'vo2max' | 'serve' | 'carry';
+export interface TestResult { id: string; profileId: string; at: string; kind: TestKind; value: number }
+
+/** A planned match or round, on a local calendar day (YYYY-MM-DD). */
+export interface MatchDay { id: string; profileId: string; date: string; sport: Sport; big: boolean }
 
 export interface ProgramItem {
   exerciseId: string;
@@ -56,6 +78,8 @@ export interface ProgramItem {
 export interface ProgramDay {
   id: string;
   name: string;
+  /** Set on a session built for one sport. */
+  sport?: Sport;
   items: ProgramItem[];
 }
 
@@ -84,13 +108,18 @@ export interface Session {
   profileId: string;
   at: string;
   dayId?: string;
+  /** Why the trainer made this session lighter. */
+  ease?: string;
+  mins?: number;
+  /** Effort for the whole session, 0 to 10. */
+  effort?: number;
   name: string;
   items: ExerciseLog[];
 }
 
 export interface OneRm { id: string; profileId: string; at: string; exerciseId: string; kg: number }
-export interface Run { id: string; profileId: string; at: string; secs: number; km?: number; planSession?: string }
-export interface Ride { id: string; profileId: string; at: string; workoutId: string; secs: number; avgWatts?: number; peakWatts?: number; level?: number; rpm?: number }
+export interface Run { id: string; profileId: string; at: string; secs: number; km?: number; planSession?: string; workoutId?: string; effort?: number; hr?: number }
+export interface Ride { id: string; profileId: string; at: string; workoutId: string; secs: number; avgWatts?: number; peakWatts?: number; level?: number; rpm?: number; effort?: number; hr?: number }
 export interface Ftp { id: string; profileId: string; at: string; watts: number }
 export interface LevelReading { level: number; rpm: number; watts: number }
 
@@ -102,6 +131,9 @@ export interface State {
   measurements: Measurement[];
   goals: PersonGoal[];
   courts: Court[];
+  checks: Check[];
+  tests: TestResult[];
+  matches: MatchDay[];
   /** Smallest weight jump in kg. */
   jumps: { barbell: number; dumbbell: number; kettlebell: number; machine: number };
   programs: Record<string, Program>;

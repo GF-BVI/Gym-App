@@ -250,3 +250,10 @@ summary { cursor: pointer; min-height: 44px; padding-block: 10px; }
 .found span { color: var(--soft); }
 .links { margin-bottom: 24px; }
 .tone-body, .tone-court { --series: light-dark(#14724a, #3fae7c); }
+
+.fit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+.fit b { font-weight: 600; font-size: 17px; }
+.fit small { grid-column: 1 / -1; }
+.spaced-below { margin-bottom: 18px; }
+.tone-load { --series: light-dark(#14724a, #3fae7c); }
+td + td, th + td { padding-right: 0; }
