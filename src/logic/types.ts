@@ -107,6 +107,27 @@ export interface ProgramItem {
   /** Rep range, or seconds for timed exercises. */
   min: number;
   max: number;
+  /** Name in the published program this came from, when it differs from ours. */
+  called?: string;
+  note?: string;
+  /** Rest between sets in seconds, when the program gives one. */
+  rest?: number;
+  scheme?: Scheme;
+}
+/** Ways to count sets that a plain rep range can't hold. `less` goes with a rep goal, the others stand alone. */
+export interface Scheme {
+  /** Reps for each set, such as 10, 8, 8, 6. */
+  reps?: number[];
+  /** Reps to reach over all sets together. */
+  total?: number;
+  /** As many good reps as possible in every set. */
+  most?: boolean;
+  /** One set of as many reps as possible within this many minutes. */
+  minutes?: number;
+  /** Share of the one-rep max, for each week in turn. */
+  percent?: number[];
+  /** One more set with this much less weight, for as many good reps as possible. */
+  less?: number;
 }
 
 export interface ProgramDay {
@@ -123,7 +144,34 @@ export interface Program {
   id: string;
   createdAt: string;
   days: ProgramDay[];
+  /** Set when it came from a published program. */
+  name?: string;
+  from?: string;
+  startedAt?: string;
+  weeks?: number;
+  /** A program that is itself a break from hard training. */
+  light?: boolean;
 }
+export interface SavedProgram extends Program { profileId: string }
+
+/** A program as published, before it is fitted to someone's equipment. */
+export interface TemplateItem extends Omit<ProgramItem, 'exerciseId' | 'called'> { name: string; /** Exercises that can stand for it, first choice first. Empty when nothing fits. */ picks: string[] }
+export interface Template {
+  id: string;
+  name: string;
+  about?: string;
+  author?: string;
+  url?: string;
+  perWeek?: number;
+  weeks?: number;
+  notes?: string[];
+  light?: boolean;
+  days: { name: string; items: TemplateItem[] }[];
+}
+/** A single workout the person saved, for everyone on this phone. */
+export interface OwnWorkout { id: string; name: string; items: ProgramItem[] }
+/** When strength training gets lighter. Weeks start on Monday, as YYYY-MM-DD. */
+export interface LightPlan { /** Weeks of training before a lighter one. 0 is never. */ every: 0 | 4 | 5 | 6 | 8; planned?: string; /** Training weeks count from here after a skipped one. */ since?: string }
 
 export interface SetLog {
   kg: number;
@@ -146,6 +194,8 @@ export interface Session {
   profileId: string;
   at: string;
   dayId?: string;
+  /** Part of a lighter week. It doesn't change what comes next. */
+  light?: boolean;
   /** Why the trainer made this session lighter. */
   ease?: string;
   mins?: number;
@@ -204,6 +254,12 @@ export interface State {
   jumps: { barbell: number; dumbbell: number; kettlebell: number; machine: number };
   programs: Record<string, Program>;
   drafts: Record<string, Session>;
+  /** Programs the person switched away from. */
+  saved: SavedProgram[];
+  /** Published programs that were added on this phone, for everyone who uses it. */
+  templates: Template[];
+  workouts: OwnWorkout[];
+  light: Record<string, LightPlan>;
   sessions: Session[];
   oneRms: OneRm[];
   runPlans: Record<string, string>;

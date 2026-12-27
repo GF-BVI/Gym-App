@@ -1,11 +1,11 @@
-import { canDo, exerciseById, EXERCISES, type Exercise, type Pattern } from '../data/exercises';
+import { canDo, exerciseById, EXERCISES, EXTRA, type Exercise, type Pattern } from '../data/exercises';
 import { sportParts, type Part } from '../data/sports';
 import { sportsOf } from './planner';
-import { doneSets, roundTo, sessionsWith, tidy, workingMax } from './strength';
+import { doneSets, maxHistory, roundTo, sessionsWith, tidy, workingMax } from './strength';
 import { bandName, bandsFor, closest, helps, ownLoads } from './weights';
 import { currentFor, GOAL_KINDS } from './goals';
 import { credits, growing, MUSCLES, plannedVolume, setsIn, setTarget } from './volume';
-import type { Band, Focus, PersonGoal, Profile, Program, ProgramDay, ProgramItem, Session, Sport, State, Style } from './types';
+import type { Band, ExerciseLog, Focus, PersonGoal, Profile, Program, ProgramDay, ProgramItem, Scheme, Session, SetLog, Sport, State, Style } from './types';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -59,9 +59,9 @@ export function sportSlots(focus: Focus[], days: number): Pattern[] {
 const FILLERS: Pattern[] = ['cardio', 'core', 'squat', 'hpush', 'hinge', 'lunge'];
 
 /** Used when nothing owned fits the first choice. */
-const FALLBACK: Partial<Record<Pattern, Pattern[]>> = {
+export const FALLBACK: Partial<Record<Pattern, Pattern[]>> = {
   vpull: ['hpull'], quads: ['lunge', 'squat'], hams: ['hinge'], sidedelt: ['vpush', 'reardelt'],
-  reardelt: ['hpull'], biceps: ['hpull', 'core'], triceps: ['hpush'], calves: ['core'], hips: ['lunge'],
+  reardelt: ['hpull'], biceps: ['hpull', 'core'], triceps: ['hpush'], calves: ['core'], hips: ['lunge'], traps: ['reardelt', 'hpull'], forearm: ['biceps'], power: ['cardio'], rotation: ['core'], cuff: ['reardelt'], chest: ['hpush'],
 };
 
 /** Sit in a big movement pattern but suit moderate loads. */
@@ -82,7 +82,7 @@ function prescribe(e: Exercise, goal: Style, level: number): ProgramItem {
 
 function pick(pattern: Pattern, profile: Profile, owned: Set<string>, week: Set<string>, day: Set<string>): Exercise | null {
   for (const p of [pattern, ...(FALLBACK[pattern] ?? [])]) {
-    const options = EXERCISES.filter((e) => e.pattern === p && e.level <= profile.level && canDo(e, owned) && !day.has(e.id));
+    const options = EXERCISES.filter((e) => e.pattern === p && !EXTRA.has(e.id) && e.level <= profile.level && canDo(e, owned) && !day.has(e.id));
     const score = (e: Exercise) =>
       (week.has(e.id) ? -10 : 0) + // variety across the week
       (e.load !== 'body' && e.load !== 'time' ? 4 : 0) + // loads that can grow in small steps
@@ -242,7 +242,7 @@ export function topUp(program: Program, profile: Profile, owned: Set<string>, st
       for (const i of day.items) {
         const e = exerciseById.get(i.exerciseId);
         // Emptier days first when it makes no other difference.
-        if (e && i.sets < most && !fixed.has(e.id)) offer(gain(e, 1) * (1 + room / 1000), () => { i.sets++; });
+        if (e && !i.scheme && i.sets < most && !fixed.has(e.id)) offer(gain(e, 1) * (1 + room / 1000), () => { i.sets++; });
       }
       if (room < 3 || day.items.length >= DAY_ITEMS) return;
       const here = new Set(day.items.map((i) => i.exerciseId));
@@ -278,7 +278,7 @@ export function stackLimit(state: State, e: Exercise): number | null {
   return fits.length && fits.every((q) => q.stackKg) ? Math.max(...fits.map((q) => q.stackKg!)) : null;
 }
 
-export interface Target { kg: number; reps: number; why: string; band?: Band }
+export interface Target { kg: number; reps: number; why: string; band?: Band; /** Weight and reps for each set, when they differ. */ each?: { kg: number; reps: number }[] }
 
 /**
  * What to do next on an exercise. Add reps until every set reaches the top of
@@ -287,6 +287,7 @@ export interface Target { kg: number; reps: number; why: string; band?: Band }
  */
 export function nextTarget(state: State, profileId: string, item: ProgramItem): Target {
   const e = exerciseById.get(item.exerciseId)!;
+  if (item.scheme && !item.scheme.most) return schemeTarget(state, profileId, item, item.scheme, e);
   const bands = bandsFor(state, e);
   if (bands.length) return bandTarget(state, profileId, item, e, bands);
   const t = freeTarget(state, profileId, item, e);
@@ -300,10 +301,108 @@ export function nextTarget(state: State, profileId: string, item: ProgramItem): 
   return { kg: limit, reps: item.max, why: `You're at the top of your ${tidy(limit)} kg stack. Lower for three seconds on each rep, or add reps.` };
 }
 
+/** Sessions that say something about the next one. Lighter weeks don't. */
+const pastWith = (state: State, profileId: string, id: string) => sessionsWith(state, profileId, id).filter((x) => !x.light);
+
+/** The last time this exercise was done in the same way, and the last time it was done at all. */
+function lastOf(state: State, profileId: string, item: ProgramItem, e: Exercise): { same?: ExerciseLog; other?: ExerciseLog } {
+  const logs = pastWith(state, profileId, e.id).flatMap((x) => x.items.filter((i) => i.exerciseId === e.id && doneSets(i.log).length)).reverse();
+  const timed = (i: ProgramItem) => !!i.scheme?.minutes;
+  const alike = logs.filter((i) => timed(i) === timed(item));
+  const weighted = e.load !== 'body' && e.load !== 'time';
+  // Heavy sets of 5 say little about light sets of 15, so each range follows its own line.
+  const same = alike.find((i) => !weighted || (i.min <= item.max && item.min <= i.max));
+  return { same, other: alike[0] ?? logs.find((i) => !timed(i)) };
+}
+
+/** A weight this person can really load, closest to the one asked for. */
+function loadable(state: State, e: Exercise, kg: number): number {
+  const loads = ownLoads(state, e);
+  const jump = state.jumps[e.load as keyof State['jumps']] ?? 1;
+  const limit = stackLimit(state, e);
+  return Math.min(limit ?? Infinity, loads ? closest(loads, kg) : Math.max(jump, roundTo(kg, jump)));
+}
+function heavier(state: State, e: Exercise, kg: number): number {
+  const loads = ownLoads(state, e);
+  const up = loads ? loads.find((l) => l > kg) ?? kg : kg + (state.jumps[e.load as keyof State['jumps']] ?? 1);
+  return Math.min(stackLimit(state, e) ?? Infinity, up);
+}
+function lighter(state: State, e: Exercise, kg: number): number {
+  const loads = ownLoads(state, e);
+  const jump = state.jumps[e.load as keyof State['jumps']] ?? 1;
+  return loads ? [...loads].reverse().find((l) => l < kg) ?? kg : Math.max(jump, Math.min(kg - jump, roundTo(kg * 0.93, jump)));
+}
+/** Weight that leaves two reps in reserve at this number of reps, from a max or else from the last sets. */
+function idealFor(state: State, profileId: string, e: Exercise, reps: number, last?: ExerciseLog): number | null {
+  const max = workingMax(state, profileId, e.id)?.kg
+    ?? (last ? Math.max(...doneSets(last.log).map((x) => x.kg * (1 + Math.min(20, x.reps) / 30))) : 0);
+  return max ? loadable(state, e, max / (1 + (reps + 2) / 30)) : null;
+}
+
+/** Targets for the ways of counting that published programs use. */
+function schemeTarget(state: State, profileId: string, item: ProgramItem, s: Scheme, e: Exercise): Target {
+  const plain: ProgramItem = { ...item, scheme: undefined };
+  const weighted = e.load !== 'body' && e.load !== 'time';
+  const { same, other } = lastOf(state, profileId, item, e);
+  const kind = same?.scheme && JSON.stringify(same.scheme) === JSON.stringify(s) ? same : undefined;
+  const log = kind ? doneSets(kind.log) : [];
+  const jump = weighted ? state.jumps[e.load as keyof State['jumps']] : 0;
+  const start = (reps: number) => (weighted ? idealFor(state, profileId, e, reps, other) : null) ?? 0;
+  const pickOne = (reps: number) => `First time. Pick a weight you could lift for ${reps + 3} reps.`;
+  const kgWord = (kg: number) => `${tidy(kg)} kg`;
+
+  if (s.percent) {
+    const key = JSON.stringify(s.percent);
+    const from = state.programs[profileId]?.startedAt ?? '';
+    const done = pastWith(state, profileId, e.id).filter((x) => x.at >= from && x.items.some((i) => i.exerciseId === e.id && JSON.stringify(i.scheme?.percent) === key)).length;
+    const share = s.percent[Math.min(done, s.percent.length - 1)];
+    const max = maxHistory(state, profileId, e.id).filter((m) => m.tested).at(-1) ?? workingMax(state, profileId, e.id);
+    if (!max) return { kg: 0, reps: item.min, why: `This day uses ${share}% of your max. Record your max on the exercise page, or pick a weight you could lift for ${item.min + 3} reps.` };
+    const kg = loadable(state, e, (max.kg * share) / 100);
+    const which = s.percent.length > 1 ? (done >= s.percent.length ? `You did all ${s.percent.length} steps. Test your max again before you go on. ` : `Step ${done + 1} of ${s.percent.length}. `) : '';
+    return { kg, reps: item.min, why: `${which}${share}% of your ${kgWord(max.kg)} max is ${kgWord((max.kg * share) / 100)}${kg === (max.kg * share) / 100 ? '' : `, and ${kgWord(kg)} is the closest you can use`}.` };
+  }
+  if (s.minutes) {
+    const unit = e.load === 'time' ? 'seconds' : 'reps';
+    const go = `Start a clock for ${s.minutes} minutes and count all your ${unit}. Put the weight down when you need to, then carry on.`;
+    const last = log[0];
+    if (!last) return { kg: start(20), reps: item.min, why: `${go} Pick a weight you could lift about 20 times.` };
+    if (weighted && last.kg && last.reps >= item.max) return { kg: heavier(state, e, last.kg), reps: Math.round(last.reps * 0.8), why: `${last.reps} ${unit} last time. Go a little heavier. ${go}` };
+    return { kg: last.kg, reps: last.reps + (unit === 'seconds' ? 5 : 1), why: `${last.reps} ${unit} last time${last.kg ? ` with ${kgWord(last.kg)}` : ''}. Try to beat it. ${go}` };
+  }
+  if (bandsFor(state, e).length) {
+    const t = nextTarget(state, profileId, plain);
+    return { ...t, each: (s.reps ?? Array.from({ length: item.sets }, () => item.min)).map((reps) => ({ kg: 0, reps })) };
+  }
+  if (s.reps) {
+    // The first set decides, and the others are worked out from it so that each feels about as hard.
+    const made = log.length >= s.reps.length && s.reps.every((r, i) => log[i].reps >= r);
+    const short = Math.max(0, ...log.slice(0, s.reps.length).map((l, i) => s.reps![i] - l.reps));
+    const was = log[0]?.kg ?? 0;
+    const kg = !log.length ? start(s.reps[0]) : !weighted || !was ? was : made ? heavier(state, e, was) : short > 2 ? lighter(state, e, was) : was;
+    const each = s.reps.map((reps) => ({ reps, kg: weighted && kg ? (reps === s.reps![0] ? kg : loadable(state, e, (kg * (1 + (s.reps![0] + 2) / 30)) / (1 + (reps + 2) / 30))) : kg }));
+    const list = s.reps.join(', ');
+    const why = !log.length ? (kg ? `${list} reps. The weights are worked out from what you logged before.` : weighted ? `${list} reps. ${pickOne(s.reps[0])}` : `${list} reps with good form.`)
+      : made ? (weighted && was ? (kg > was ? `You made every set. Start with ${kgWord(kg)}.` : `You made every set at ${kgWord(kg)}, the heaviest you have. Lower for three seconds on each rep.`) : 'You made every set. Slow each rep down, or swap in a harder exercise.')
+      : short > 2 && kg < was ? `Last time you were ${short} reps short on a set. Start with ${kgWord(kg)} and build back up.` : `${list} reps. Same again until you make every set.`;
+    return { kg: each[0].kg, reps: s.reps[0], why, each };
+  }
+  if (s.total) {
+    const per = Math.ceil(s.total / item.sets);
+    const sum = log.slice(0, kind?.sets ?? item.sets).reduce((n, l) => n + l.reps, 0);
+    const was = log[0]?.kg ?? 0;
+    const kg = !log.length ? start(per) : !weighted || !was ? was : sum >= s.total ? heavier(state, e, was) : sum < s.total * 0.75 ? lighter(state, e, was) : was;
+    const each = Array.from({ length: item.sets }, () => ({ kg, reps: per }));
+    if (s.less) each.push({ kg: weighted && kg ? Math.max(jump, loadable(state, e, kg * (1 - s.less / 100))) : kg, reps: per + 3 });
+    const goal = `Get ${s.total} reps over ${item.sets} sets, split as you like.${s.less ? ` Then one set with ${s.less}% less weight, for as many good reps as you can.` : ''}`;
+    return { kg, reps: per, each, why: !log.length ? `${goal}${kg ? '' : weighted ? ` ${pickOne(per)}` : ''}` : `${sum} reps last time. ${sum >= s.total && kg > was ? `Go up to ${kgWord(kg)}. ` : kg < was ? `Drop to ${kgWord(kg)}. ` : ''}${goal}` };
+  }
+  return nextTarget(state, profileId, plain);
+}
+
 /** Same rule as for weights: more reps first, then the next band. Bands come easiest first. */
 function bandTarget(state: State, profileId: string, item: ProgramItem, e: Exercise, bands: Band[]): Target {
-  const past = sessionsWith(state, profileId, e.id);
-  const last = past[past.length - 1]?.items.find((i) => i.exerciseId === e.id && doneSets(i.log).length);
+  const last = lastOf(state, profileId, item, e).same;
   const sets = last ? doneSets(last.log) : [];
   const used = sets.at(-1)?.band;
   // Before bands were listed, some people typed the resistance as a weight.
@@ -341,8 +440,7 @@ function freeTarget(state: State, profileId: string, item: ProgramItem, e: Exerc
   const jump = weighted ? state.jumps[e.load as keyof State['jumps']] : 0;
   const loads = ownLoads(state, e);
   const unit = e.load === 'time' ? 'seconds' : 'reps';
-  const past = sessionsWith(state, profileId, e.id);
-  const last = past[past.length - 1]?.items.find((i) => i.exerciseId === e.id && doneSets(i.log).length);
+  const { same: last, other } = lastOf(state, profileId, item, e);
 
   if (!last) {
     const max = weighted ? workingMax(state, profileId, e.id) : null;
@@ -350,8 +448,10 @@ function freeTarget(state: State, profileId: string, item: ProgramItem, e: Exerc
       // Two reps in reserve at the bottom of the range.
       const ideal = max.kg / (1 + (item.min + 2) / 30);
       const kg = loads ? closest(loads, ideal) : Math.max(jump, roundTo(ideal, jump));
-      return { kg, reps: item.min, why: `First time. ${tidy(kg)} kg is based on your ${tidy(max.kg)} kg max.` };
+      return { kg, reps: item.min, why: `${other ? '' : 'First time. '}${tidy(kg)} kg is based on your ${tidy(Math.round(max.kg * 2) / 2)} kg max.` };
     }
+    const from = weighted && other ? idealFor(state, profileId, e, item.min, other) : null;
+    if (from) return { kg: from, reps: item.min, why: `${tidy(from)} kg is worked out from your last sets, which had a different number of reps.` };
     if (weighted) return { kg: 0, reps: item.min, why: `First time. Pick a weight you could lift for ${item.min + 3} reps, and stop at ${item.min}.` };
     return { kg: 0, reps: item.min, why: `First time. Aim for ${item.min} ${unit} with good form.` };
   }
@@ -391,14 +491,30 @@ function freeTarget(state: State, profileId: string, item: ProgramItem, e: Exerc
   return { kg, reps, why: `Last time your lowest set was ${low}. Aim for ${reps} ${unit}.` };
 }
 
-/** With a reason to ease off, every exercise loses one set but keeps at least two. */
-export function startSession(state: State, profileId: string, day: ProgramDay, ease?: string): Session {
+/** The same exercise as plain sets, for a lighter week. */
+const plainItem = ({ scheme, ...i }: ProgramItem): ProgramItem => (scheme?.minutes ? { ...i, sets: 2, min: 10, max: 15 } : i);
+
+/** With a reason to ease off, every exercise loses one set but keeps at least two. In a lighter week it keeps about half, with less weight. */
+export function startSession(state: State, profileId: string, day: Pick<ProgramDay, 'name' | 'items'> & { id?: string }, ease?: string, light?: boolean): Session {
+  const own = state.programs[profileId];
+  // A program that is a break by itself is already light.
+  const rest = !!own?.light && own.days.some((d) => d.id === day.id);
+  const why = light ? undefined : ease;
   return {
-    id: uid(), profileId, at: new Date().toISOString(), dayId: day.id, name: day.name, ...(ease ? { ease } : {}),
-    items: day.items.filter((i) => exerciseById.has(i.exerciseId)).map((i) => {
+    id: uid(), profileId, at: new Date().toISOString(), ...(day.id ? { dayId: day.id } : {}), name: day.name, ...(why ? { ease: why } : {}), ...(light || rest ? { light: true } : {}),
+    items: day.items.filter((i) => exerciseById.has(i.exerciseId)).map((given) => {
+      const i = light ? plainItem(given) : given;
+      const e = exerciseById.get(i.exerciseId)!;
       const t = nextTarget(state, profileId, i);
-      const sets = ease ? Math.max(Math.min(2, i.sets), i.sets - 1) : i.sets;
-      return { ...i, sets, advice: t.why, log: Array.from({ length: sets }, () => ({ kg: t.kg, ...(t.band ? { band: t.band } : {}), reps: t.reps, done: false })) };
+      const row = (kg: number, reps: number): SetLog => ({ kg, ...(t.band ? { band: t.band } : {}), reps, done: false });
+      if (light) {
+        const kg = t.kg && e.load !== 'body' && e.load !== 'time' ? loadable(state, e, t.kg * 0.9) : t.kg;
+        const sets = Math.ceil(i.sets / 2);
+        return { ...i, sets, advice: `Lighter week: ${sets} set${sets === 1 ? '' : 's'}${kg && kg < t.kg ? ` at ${tidy(kg)} kg instead of ${tidy(t.kg)} kg` : ''}. Stop well before it gets hard.`, log: Array.from({ length: sets }, () => row(kg, i.min)) };
+      }
+      const sets = why ? Math.max(Math.min(2, i.sets), i.sets - 1) : i.sets;
+      const each = t.each ? t.each.filter((_, n) => n < sets || n >= i.sets) : Array.from({ length: sets }, () => t);
+      return { ...i, sets, advice: t.why, log: each.map((x) => row(x.kg, x.reps)) };
     }),
   };
 }

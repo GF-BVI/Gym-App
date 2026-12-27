@@ -1,3 +1,4 @@
+import { lightStatus } from './light';
 import { planById, type RunSession } from '../data/running';
 import { FTP_TEST, workoutById, WORKOUTS, type Workout } from '../data/rides';
 import { exerciseById } from '../data/exercises';
@@ -192,7 +193,8 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
   const day = nextDay(state, profileId);
   const run = nextRun(state, profileId, now);
   const options: (Suggestion & { score: number })[] = [];
-  const note = plan.ease ? ` ${plan.ease} One set less on each exercise.` : '';
+  const lighter = lightStatus(state, profileId, now).now;
+  const note = lighter ? ' A lighter week: about half the sets and less weight.' : plan.ease ? ` ${plan.ease} One set less on each exercise.` : '';
   if (day && liftLeft && plan.lift)
     options.push({ kind: 'strength', title: day.name, href: '#strength', score: Math.min(since('strength'), 7) + 1,
       why: (all.some((a) => a.kind === 'strength') ? `Strength day ${done.strength + 1} of ${profile.days} this week.` : 'Your first strength session. Start light and learn the movements.') + note });

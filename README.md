@@ -3,7 +3,10 @@
 An installable web app for strength, running and cycling training. Built for Android, in kg, for two people.
 
 - **Strength:** builds a program from your goal and equipment, logs sets, and adjusts weights and reps from what you log.
-- **Library:** 88 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
+- **Library:** 111 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
+- **My workouts:** 21 single sessions of our own, filtered by goal, level, muscle, time and equipment, plus workouts you save yourself.
+- **Programs:** US government programs and well-known methods with their sources. Add your own from text, a screenshot, a PDF or a program file, which is read on the phone and stays there.
+- **Lighter weeks:** half the sets and 10% less weight after a number of training weeks, moved for main events, and yours to move or skip.
 - **Running:** three kinds of runs (long runs, sprints and hills, laps and field), guided plans to a first 5 km and 10 km, and distance, pace, map and elevation from the phone's GPS while the app is open.
 - **My hills:** saved slopes with length, climb and gradient, for timed hill sprints of 30 to 400 m.
 - **Field runs:** rugby field lines and figure eights, and eight cone drills on tennis or padel court sizes, each with a drawing.

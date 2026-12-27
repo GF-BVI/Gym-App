@@ -9,6 +9,7 @@ import { fromTrack, readGpx, type RunFile } from '../logic/track';
 import { uid } from '../logic/trainer';
 import type { Run } from '../logic/types';
 import { Band, Choice, ConfirmButton, fmtDate, fmtTime } from '../ui/kit';
+import { handOver } from './Programs';
 import { addRun, RunForm, type RunEntry } from './Run';
 import { SportLog } from './Sport';
 
@@ -55,11 +56,13 @@ export function ShotScreen() {
   const [vo2, setVo2] = useState(true);
   const [asPlan, setAsPlan] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [chosen, setChosen] = useState<File[]>([]);
 
   const open = async (files: File[]) => {
     setError(''); setFound(null); setKind(''); setSaved(false);
     if (!files.length) return;
     if (files.some((f) => f.size > 30e6)) return setError('That file is too big to be a screenshot or a single run.');
+    if (files.some((f) => f.type === 'application/pdf' || f.type === 'application/json' || /\.(pdf|json)$/i.test(f.name))) return handOver(files);
     const pictures = files.filter((f) => f.type.startsWith('image/')).slice(0, 5);
     if (!pictures.length) {
       const run = readGpx(await files[0].text());
@@ -68,6 +71,7 @@ export function ShotScreen() {
       return;
     }
     if (PREVIEW) return setError('Reading screenshots works in the installed app, not in this preview.');
+    setChosen(pictures);
     setSeen(pictures.map((f) => URL.createObjectURL(f)));
     setBusy(0);
     try {
@@ -111,6 +115,7 @@ export function ShotScreen() {
           </div>
           {busy !== null && <p className="gap" role="status">Reading the picture, {Math.round(busy * 100)}%.</p>}
           {error && <p className="note gap" role="alert">{error}</p>}
+          {seen.length > 0 && busy === null && !saved && <p className="small">Is this a training program? <button className="link" onClick={() => handOver(chosen)}>Read it as a program</button></p>}
           {saved && <p className="note gap" role="status">Saved to {me.name}'s log. You can see it under Progress.</p>}
         </section>
         {found && !saved && (

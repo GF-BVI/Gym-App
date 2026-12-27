@@ -28,7 +28,7 @@ export function barLoads(bar: number, plates: Weights['plates'], bars = 1): BarL
 const has = (state: State, id: string) => state.equipment.some((q) => q.unlocks.some((u) => u === id));
 
 /** Dumbbell exercises that use one dumbbell at a time. */
-const ONE_DUMBBELL = new Set(['db-lateral-lunge', 'db-wrist-extension', 'goblet-squat', 'db-row', 'db-pullover', 'db-triceps']);
+const ONE_DUMBBELL = new Set(['db-lateral-lunge', 'db-wrist-extension', 'goblet-squat', 'sumo-squat', 'db-row', 'db-pullover', 'db-triceps', 'db-wrist-curl', 'db-hip-thrust']);
 
 /** Loads for one dumbbell, or for each of two. Null when the plates don't stretch to any. */
 export function dumbbellLoads(w: Weights, two: boolean): BarLoad[] | null {
