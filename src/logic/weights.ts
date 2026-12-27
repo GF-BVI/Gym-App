@@ -8,11 +8,11 @@ export const emptyWeights = (): Weights => ({ plates: [], kettlebells: [] });
 /** A load you can put on a bar, with the plates for one side, heaviest first. */
 export interface BarLoad { kg: number; bar: number; side: number[] }
 
-/** Every load a bar can hold with the same plates on both sides, lightest first. Uses the fewest plates for each. */
-export function barLoads(bar: number, plates: Weights['plates']): BarLoad[] {
+/** Every load a bar can hold with the same plates on both sides, lightest first. Uses the fewest plates for each. Plates are shared when two dumbbells are loaded alike. */
+export function barLoads(bar: number, plates: Weights['plates'], bars = 1): BarLoad[] {
   let sides = new Map<number, number[]>([[0, []]]);
   for (const p of [...plates].sort((a, b) => b.kg - a.kg)) {
-    const pairs = Math.min(20, Math.floor(p.count / 2));
+    const pairs = Math.min(20, Math.floor(p.count / (2 * bars)));
     const next = new Map(sides);
     for (const [grams, side] of sides)
       for (let n = 1; n <= pairs; n++) {
@@ -27,9 +27,19 @@ export function barLoads(bar: number, plates: Weights['plates']): BarLoad[] {
 
 const has = (state: State, id: string) => state.equipment.some((q) => q.unlocks.some((u) => u === id));
 
-/** Bar loads for an exercise. Null until the person has entered both a bar weight and plates. */
+/** Dumbbell exercises that use one dumbbell at a time. */
+const ONE_DUMBBELL = new Set(['db-lateral-lunge', 'db-wrist-extension', 'goblet-squat', 'db-row', 'db-pullover', 'db-triceps']);
+
+/** Loads for one dumbbell, or for each of two. Null when the plates don't stretch to any. */
+export function dumbbellLoads(w: Weights, two: boolean): BarLoad[] | null {
+  const loads = w.dumbKg ? barLoads(w.dumbKg, w.plates, two ? 2 : 1) : [];
+  return loads.length > 1 ? loads : null;
+}
+
+/** Bar or dumbbell loads for an exercise. Null until the person has entered both an empty weight and plates. */
 export function barLoadsFor(state: State, e: Exercise): BarLoad[] | null {
   const { plates, barKg, ezKg } = state.weights;
+  if (e.load === 'dumbbell' && has(state, 'dumbbells')) return dumbbellLoads(state.weights, !ONE_DUMBBELL.has(e.id));
   if (e.load !== 'barbell' || !plates.some((p) => p.count >= 2)) return null;
   const ez = e.needs[0].includes('ezbar') && has(state, 'ezbar');
   const bar = ez ? ezKg : barKg;

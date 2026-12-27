@@ -42,6 +42,8 @@ export interface Weights {
   /** Weight of the empty bars. */
   barKg?: number;
   ezKg?: number;
+  /** One empty dumbbell, for dumbbells that take plates. */
+  dumbKg?: number;
   kettlebells: number[];
 }
 

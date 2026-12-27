@@ -11,7 +11,7 @@ An installable web app for strength, running and cycling training. Built for And
 - **Zones and fitness sessions:** zone 2, zone 3 and VO2 max work, hill repeats and track laps.
 - **Tracking:** effort-based training load, morning check, and fitness tests every six weeks.
 - **Equipment and weekly plan:** pick equipment from a drop-down list, including the HS Fitness Club Gym, or type it. Choose strength days and fitness days a week.
-- **Own weights:** list your plates, bars and kettlebells, and the trainer only suggests loads you can make.
+- **Own weights:** list your plates, bars, empty dumbbells and kettlebells, and the trainer only suggests loads you can make.
 - **Goals:** targets for running, tennis, padel, golf, cycling, fitness and strength, compared with published figures.
 - **Body:** BMI, waist-to-height ratio, a US Navy body fat estimate, and measurements over time.
 - **Progress:** history, personal bests, tested and estimated one-rep max, and charts.

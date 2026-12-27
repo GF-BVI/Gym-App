@@ -16,7 +16,7 @@ import { ftpFrom20, levelFor, zones } from '../src/logic/power';
 import { emptyState, parseState } from '../src/logic/store';
 import { bestSet, estimate1Rm, maxHistory } from '../src/logic/strength';
 import { buildProgram, nextDay, nextTarget, ownedSet, sportSlots, startSession, styleOf } from '../src/logic/trainer';
-import { barLoads } from '../src/logic/weights';
+import { barLoads, ownLoads } from '../src/logic/weights';
 import type { PersonGoal, Profile, SetLog, State } from '../src/logic/types';
 
 const profile: Profile = { id: 'p', name: 'Test', focus: ['muscle'], level: 2, days: 3 };
@@ -114,6 +114,20 @@ describe('own weights', () => {
     const at = (reps: number) => withBar(withSets([set(12, reps), set(12, reps), set(12, reps)], swing));
     expect(nextTarget(at(12), 'p', swing)).toMatchObject({ kg: 12, reps: 13 });
     expect(nextTarget(at(20), 'p', swing)).toMatchObject({ kg: 16, reps: 10 });
+  });
+  it('counts the empty dumbbell and shares plates between two', () => {
+    const load = (id: string, kg: number, dumbKg?: number): State => {
+      const it = { exerciseId: id, sets: 3, min: 8, max: 12 };
+      return { ...withSets([set(kg, 12), set(kg, 12), set(kg, 12)], it), equipment: [{ id: 'd', name: 'Dumbbells', unlocks: ['dumbbells'] }], weights: { plates: [{ kg: 1.25, count: 4 }, { kg: 2.5, count: 4 }, { kg: 5, count: 2 }], dumbKg, kettlebells: [] } };
+    };
+    const kg = (s: State, id: string) => ownLoads(s, exerciseById.get(id)!);
+    expect(kg(load('db-curl', 7, 2), 'db-curl')).toEqual([2, 4.5, 7, 9.5]);
+    expect(kg(load('db-row', 7, 2), 'db-row')!.at(-1)).toBe(27);
+    expect(nextTarget(load('db-curl', 9.5, 2), 'p', { exerciseId: 'db-curl', sets: 3, min: 8, max: 12 }).kg).toBe(9.5);
+    expect(nextTarget(load('db-row', 9.5, 2), 'p', { exerciseId: 'db-row', sets: 3, min: 8, max: 12 })).toMatchObject({ kg: 9.5, reps: 13 });
+    // Without an empty weight, dumbbells keep their own steps.
+    expect(kg(load('db-curl', 7), 'db-curl')).toBeNull();
+    expect(nextTarget(load('db-curl', 7), 'p', { exerciseId: 'db-curl', sets: 3, min: 8, max: 12 }).kg).toBe(9);
   });
   it('keeps the old steps when nothing is listed', () => {
     const s = withSets([set(50, 8), set(50, 8), set(50, 8)], press);

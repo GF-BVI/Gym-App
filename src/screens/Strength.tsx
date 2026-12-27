@@ -181,7 +181,7 @@ function Plates({ e, kg }: { e: Exercise; kg: number }) {
   const s = useStore();
   const load = kg > 0 && barLoadsFor(s, e)?.find((l) => l.kg === kg);
   if (!load) return null;
-  return <p className="small">For {tidy(kg)} kg: {tidy(load.bar)} kg bar{load.side.length ? `, with ${load.side.join(' + ')} kg on each side` : ' on its own'}.</p>;
+  return <p className="small">For {tidy(kg)} kg: {tidy(load.bar)} kg {e.load === 'dumbbell' ? 'empty dumbbell' : 'bar'}{load.side.length ? `, with ${load.side.join(' + ')} kg on each side` : ' on its own'}.</p>;
 }
 
 export function Workout() {

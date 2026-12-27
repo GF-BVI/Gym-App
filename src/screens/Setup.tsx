@@ -8,7 +8,7 @@ import { bodyNow, FOCUS, personOf } from '../logic/goals';
 import { addProfile, getState, parseState, removeProfile, setState, update, useProfile, useStore } from '../logic/store';
 import { ownedSet, uid } from '../logic/trainer';
 import { tidy } from '../logic/strength';
-import { barLoads, KETTLEBELL_SIZES, PLATE_SIZES } from '../logic/weights';
+import { barLoads, dumbbellLoads, KETTLEBELL_SIZES, PLATE_SIZES } from '../logic/weights';
 import type { Focus, OwnedEquipment, Profile, Weights } from '../logic/types';
 import { BmiLine } from './Body';
 import { Band, Choice, ConfirmButton, MultiChoice, NumField } from '../ui/kit';
@@ -128,6 +128,8 @@ function MyWeights() {
   const set = (p: Partial<Weights>) => update((x) => ({ weights: { ...x.weights, ...p } }));
   const bar = owned.has('barbell');
   const ez = owned.has('ezbar');
+  const pair = dumbbellLoads(w, true);
+  const single = dumbbellLoads(w, false);
   const loads = bar && w.barKg ? barLoads(w.barKg, w.plates) : [];
   const own = (name: string, unlocks: EquipId) => update((x) => ({ equipment: [...x.equipment, { id: uid(), name, unlocks: [unlocks] }] }));
   return (
@@ -138,13 +140,16 @@ function MyWeights() {
         onChange={(v) => set({ plates: v.map((kg) => w.plates.find((p) => p.kg === kg) ?? { kg, count: 2 }) })} />
       {w.plates.length > 0 && (
         <div className="stack">
-          <p>How many of each? Count both sides together.</p>
+          <p>How many of each? Count every plate you own.</p>
           <div className="three">{w.plates.map((p) => <NumField key={p.kg} whole label={`${p.kg} kg plates`} max={40} value={p.count} onChange={(count) => set({ plates: w.plates.map((o) => (o.kg === p.kg ? { ...o, count: count ?? 0 } : o)) })} />)}</div>
-          {(bar || ez) && <div className="two">
+          <div className="two">
             {bar && <NumField label="Empty barbell" unit="kg" max={40} value={w.barKg} onChange={(barKg) => set({ barKg: barKg || undefined })} />}
             {ez && <NumField label="Empty EZ bar" unit="kg" max={40} value={w.ezKg} onChange={(ezKg) => set({ ezKg: ezKg || undefined })} />}
-          </div>}
-          {!bar && !ez && <p className="note">Your trainer uses plates with a bar. Do you have one? <button className="link" onClick={() => own('Barbell and plates', 'barbell')}>Add a barbell</button></p>}
+            <NumField label="Empty dumbbell" unit="kg" max={20} value={w.dumbKg} onChange={(dumbKg) => { set({ dumbKg: dumbKg || undefined }); if (dumbKg && !owned.has('dumbbells')) own('Dumbbells', 'dumbbells'); }} />
+          </div>
+          <p className="small">For the dumbbell, enter one handle with its collars. Leave it empty if your dumbbells have a fixed weight.</p>
+          {single && <p className="small">{pair ? `Two dumbbells can be loaded from ${tidy(pair[0].kg)} to ${tidy(pair.at(-1)!.kg)} kg each, and one on its own up to ${tidy(single.at(-1)!.kg)} kg.` : `One dumbbell can be loaded up to ${tidy(single.at(-1)!.kg)} kg. Loading two alike takes at least four plates of the same size.`} This assumes your plates fit the handles.</p>}
+          {!bar && !ez && !w.dumbKg && <p className="note">Your trainer uses plates with a bar or with dumbbells. Do you have a bar? <button className="link" onClick={() => own('Barbell and plates', 'barbell')}>Add a barbell</button></p>}
           {((bar && !w.barKg) || (ez && !w.ezKg)) && <p className="small">Weigh the empty bar, or check its label. Your trainer needs it to work out the total.</p>}
           {loads.length > 1 && <p className="small">Your barbell can be loaded from {tidy(loads[0].kg)} to {tidy(loads.at(-1)!.kg)} kg. Your trainer only suggests totals you can make with equal plates on both sides.</p>}
         </div>
@@ -222,7 +227,7 @@ export function Equipment() {
           <h2>Smallest weight jump</h2>
           <p>How much you can add at a time. Your trainer uses this when it raises a weight.</p>
           <div className="two">
-            {(['barbell', 'dumbbell', 'kettlebell', 'machine'] as const).filter((k) => !(k === 'kettlebell' && s.weights.kettlebells.length) && !(k === 'barbell' && s.weights.barKg && s.weights.plates.length)).map((k) => (
+            {(['barbell', 'dumbbell', 'kettlebell', 'machine'] as const).filter((k) => !(k === 'kettlebell' && s.weights.kettlebells.length) && !(k === 'barbell' && s.weights.barKg && s.weights.plates.length) && !(k === 'dumbbell' && dumbbellLoads(s.weights, true))).map((k) => (
               <NumField key={k} label={k[0].toUpperCase() + k.slice(1)} unit="kg" max={50} value={s.jumps[k]} onChange={(n) => { if (n && n >= 0.25) update((x) => ({ jumps: { ...x.jumps, [k]: n } })); }} />
             ))}
           </div>
