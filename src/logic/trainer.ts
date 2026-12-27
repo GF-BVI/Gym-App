@@ -1,7 +1,8 @@
 import { canDo, exerciseById, EXERCISES, type Exercise, type Pattern } from '../data/exercises';
-import { SPORT_SESSIONS, type Part } from '../data/sports';
+import { sportParts, type Part } from '../data/sports';
 import { sportsOf } from './planner';
 import { doneSets, roundTo, sessionsWith, tidy, workingMax } from './strength';
+import { closest, ownLoads } from './weights';
 import { currentFor, GOAL_KINDS } from './goals';
 import type { Focus, PersonGoal, Profile, Program, ProgramDay, ProgramItem, Session, Sport, State, Style } from './types';
 
@@ -35,7 +36,7 @@ const TEMPLATES: Record<2 | 3 | 4, { name: string; slots: Pattern[] }[]> = {
 export const styleOf = (f: Focus[]): Style =>
   f.includes('stronger') ? 'strength' : f.includes('muscle') ? 'muscle' : f.includes('fitter') ? 'fitness' : 'muscle';
 
-/** Extra patterns for the general days. Golf, tennis and padel have sessions of their own. */
+/** Extra patterns for the general days. Golf, tennis and padel use a merged program instead. */
 const SPORT_EXTRAS: Partial<Record<Focus, Pattern[]>> = {
   running: ['calves', 'lunge', 'core', 'hams'],
   cycling: ['quads', 'hinge', 'core', 'hpull'],
@@ -105,59 +106,62 @@ function towards(e: Exercise, goal: PersonGoal, now: number | null, level: numbe
 const GROUPS: Partial<Record<Pattern, string>> = { squat: 'legs', hinge: 'legs', lunge: 'legs', lateral: 'legs', hpush: 'push', vpush: 'push', hpull: 'pull', vpull: 'pull' };
 const groupOf = (id: string) => { const p = exerciseById.get(id)!.pattern; return GROUPS[p] ?? p; };
 
-/** One sport session from the equipment owned. Goal exercises take the place of the part they match. */
-function sportDay(sport: Sport, parts: Part[], profile: Profile, owned: Set<string>, goals: ProgramItem[]): ProgramDay {
+/** One day of the merged program from the equipment owned. Goal exercises take the place of the part they match. */
+function sportDay(name: string, sports: Sport[], parts: Part[], profile: Profile, owned: Set<string>, goals: ProgramItem[]): ProgramDay {
   const used = new Set(goals.map((g) => g.exerciseId));
   const taken = goals.map((g) => groupOf(g.exerciseId));
+  const heavy = profile.focus.includes('stronger') || profile.focus.includes('muscle');
   const items = parts.flatMap((p): ProgramItem[] => {
     const e = p.pick.map((id) => exerciseById.get(id)!).find((x) => canDo(x, owned) && x.level <= profile.level && !used.has(x.id));
     if (!e) return [];
     const at = taken.indexOf(groupOf(e.id));
     if (at >= 0) { taken.splice(at, 1); return []; }
     used.add(e.id);
+    // Getting stronger or building muscle sets the reps of the big lifts.
+    if (heavy && BIG.has(e.pattern)) return [prescribe(e, styleOf(profile.focus), profile.level)];
     // Bodyweight versions need more reps to be useful.
     const more = e.load === 'body' && e.pattern !== 'power' ? 5 : 0;
     return [{ exerciseId: e.id, sets: p.sets, ...(e.load === 'time' && p.max < 15 ? { min: 20, max: 30 } : { min: p.min, max: p.max + more }) }];
   });
   const power = items.filter((i) => exerciseById.get(i.exerciseId)!.pattern === 'power');
-  return { id: uid(), name: `${sport[0].toUpperCase()}${sport.slice(1)} session`, sport, items: [...power, ...goals, ...items.filter((i) => !power.includes(i))] };
+  return { id: uid(), name, sports, items: [...power, ...goals, ...items.filter((i) => !power.includes(i))] };
 }
 
-/** Which days are sport sessions, and how many general days fill the rest of the rotation. */
-function split(profile: Profile) {
-  const sports = sportsOf(profile);
-  const n = profile.days;
-  if (!sports.length) return { days: [] as [Sport, 0 | 1][], general: n };
-  const days: [Sport, 0 | 1][] = sports.length === 1 ? [[sports[0], 0], [sports[0], 1]] : sports.map((s) => [s, 0]);
-  const others = profile.focus.length > sports.length;
-  return { days, general: Math.max(n - days.length, others ? 1 : 0) };
-}
-
-export function buildProgram(profile: Profile, owned: Set<string>, state?: State): Program {
-  const week = new Set<string>();
-  const { days: sports, general } = split(profile);
-  const n = general;
-  const templates = n === 0 ? [] : n === 1 ? TEMPLATES[3].slice(0, 1) : TEMPLATES[n as 2 | 3 | 4];
-  const sportGoals: ProgramItem[][] = sports.map(() => []);
-  const plan = templates.map((t) => ({ name: t.name, goals: [] as ProgramItem[], slots: [...t.slots] }));
-
-  for (const g of state?.goals.filter((x) => x.profileId === profile.id) ?? []) {
+/** The set and rep plan for each strength goal the person can train for with their equipment. */
+function goalItems(profile: Profile, owned: Set<string>, state?: State): { e: Exercise; item: ProgramItem }[] {
+  return (state?.goals.filter((x) => x.profileId === profile.id) ?? []).flatMap((g) => {
     let e = exerciseById.get(GOAL_KINDS[g.kind].exerciseId ?? '');
     const now = state ? currentFor(state, profile.id, g.kind, g) : null;
     // No full rep yet: use the assisted version if there is one.
     if (g.kind === 'pullup' && (now ?? 0) < 1) e = exerciseById.get('band-pulldown');
-    if (!e || !canDo(e, owned)) continue;
-    const item = e.id === 'band-pulldown' ? prescribe(e, 'muscle', profile.level) : towards(e, g, now, profile.level);
-    if (n < 2) {
-      for (const list of [...plan.map((d) => d.goals), ...sportGoals].slice(0, 2)) if (!list.some((i) => i.exerciseId === e.id)) list.push(item);
-      continue;
-    }
+    if (!e || !canDo(e, owned)) return [];
+    return [{ e, item: e.id === 'band-pulldown' ? prescribe(e, 'muscle', profile.level) : towards(e, g, now, profile.level) }];
+  });
+}
+
+export function buildProgram(profile: Profile, owned: Set<string>, state?: State): Program {
+  const week = new Set<string>();
+  const n = profile.days;
+  const wanted = goalItems(profile, owned, state);
+  const sports = sportsOf(profile);
+  if (sports.length) {
+    const extra = { run: profile.focus.includes('running'), ride: profile.focus.includes('cycling') };
+    const days = Array.from({ length: n }, (_, d) => {
+      // Each goal gets two days a week, and goals take turns.
+      const goals = wanted.filter(({ e }, i) => wanted.findIndex((w) => w.e.id === e.id) === i).filter((_, i) => n === 2 || i % n === d || (i + 2) % n === d).map((w) => ({ ...w.item }));
+      return sportDay(`Full body ${'ABCD'[d]}`, sports, sportParts(sports, d, profile.level, extra), profile, owned, goals);
+    });
+    return { id: uid(), createdAt: new Date().toISOString(), days };
+  }
+  const plan = TEMPLATES[n].map((t) => ({ name: t.name, goals: [] as ProgramItem[], slots: [...t.slots] }));
+
+  for (const { e, item } of wanted) {
     const on = n === 4 ? (LOWER.has(e.pattern) ? [1, 3] : [0, 2]) : n === 3 ? [0, 2] : [0, 1];
     for (const d of on)
       if (!plan[d].goals.some((i) => i.exerciseId === e.id))
         plan[d].goals.push(item);
   }
-  if (n) sportSlots(profile.focus, n).forEach((slot, i) => {
+  sportSlots(profile.focus, n).forEach((slot, i) => {
     const d = plan[i % n];
     if (!d.slots.includes(slot)) d.slots.push(slot);
   });
@@ -178,10 +182,7 @@ export function buildProgram(profile: Profile, owned: Set<string>, state?: State
     }
     return { id: uid(), name: t.name, items };
   });
-  const own = sports.map(([sport, v], i) => sportDay(sport, SPORT_SESSIONS[sport][v], profile, owned, sportGoals[i]));
-  // Sport and general days take turns, so that two alike don't follow each other.
-  const mixed = Array.from({ length: Math.max(own.length, days.length) }, (_, i) => [own[i], days[i]]).flat().filter(Boolean);
-  return { id: uid(), createdAt: new Date().toISOString(), days: mixed };
+  return { id: uid(), createdAt: new Date().toISOString(), days };
 }
 
 export const defaultItem = (e: Exercise, profile: Profile) => prescribe(e, styleOf(profile.focus), profile.level);
@@ -213,6 +214,11 @@ export interface Target { kg: number; reps: number; why: string }
 export function nextTarget(state: State, profileId: string, item: ProgramItem): Target {
   const e = exerciseById.get(item.exerciseId)!;
   const t = freeTarget(state, profileId, item, e);
+  const loads = ownLoads(state, e);
+  if (loads && t.kg > 0 && !loads.includes(t.kg)) {
+    const kg = closest(loads, t.kg);
+    return { ...t, kg, why: `${tidy(kg)} kg is the closest you can use with the weights on your list. Aim for ${t.reps} reps.` };
+  }
   const limit = stackLimit(state, e);
   if (limit === null || t.kg <= limit) return t;
   return { kg: limit, reps: item.max, why: `You're at the top of your ${tidy(limit)} kg stack. Lower for three seconds on each rep, or add reps.` };
@@ -222,6 +228,7 @@ function freeTarget(state: State, profileId: string, item: ProgramItem, e: Exerc
   if (e.pattern === 'power') return { kg: 0, reps: item.min, why: `Do ${item.min} to ${item.max} fast, clean ${e.load === 'time' ? 'seconds' : 'reps'} while you're fresh. Stop when you slow down.` };
   const weighted = e.load !== 'body' && e.load !== 'time';
   const jump = weighted ? state.jumps[e.load as keyof State['jumps']] : 0;
+  const loads = ownLoads(state, e);
   const unit = e.load === 'time' ? 'seconds' : 'reps';
   const past = sessionsWith(state, profileId, e.id);
   const last = past[past.length - 1]?.items.find((i) => i.exerciseId === e.id && doneSets(i.log).length);
@@ -230,7 +237,8 @@ function freeTarget(state: State, profileId: string, item: ProgramItem, e: Exerc
     const max = weighted ? workingMax(state, profileId, e.id) : null;
     if (max) {
       // Two reps in reserve at the bottom of the range.
-      const kg = Math.max(jump, roundTo(max.kg / (1 + (item.min + 2) / 30), jump));
+      const ideal = max.kg / (1 + (item.min + 2) / 30);
+      const kg = loads ? closest(loads, ideal) : Math.max(jump, roundTo(ideal, jump));
       return { kg, reps: item.min, why: `First time. ${tidy(kg)} kg is based on your ${tidy(max.kg)} kg max.` };
     }
     if (weighted) return { kg: 0, reps: item.min, why: `First time. Pick a weight you could lift for ${item.min + 3} reps, and stop at ${item.min}.` };
@@ -247,13 +255,20 @@ function freeTarget(state: State, profileId: string, item: ProgramItem, e: Exerc
 
   if (weighted && kg > 0) {
     if (low < item.min) {
-      const lower = Math.max(jump, Math.min(kg - jump, roundTo(kg * 0.93, jump)));
+      const lower = loads ? closest(loads, kg * 0.93) : Math.max(jump, Math.min(kg - jump, roundTo(kg * 0.93, jump)));
       if (lower < kg) return { kg: lower, reps: item.min, why: `Last time you got ${low} reps at ${tidy(kg)} kg, under your range. Drop to ${tidy(lower)} kg and build back up.` };
       return { kg, reps: item.min, why: `This is your lightest step. Stay at ${tidy(kg)} kg and aim for ${item.min} reps.` };
     }
     if (low >= item.max && full && top.length === sets.length) {
       if (effort !== null && effort > 9) return { kg, reps: item.max, why: `You reached ${item.max} reps, but it was close to all-out. Repeat ${tidy(kg)} kg once more.` };
-      return { kg: kg + jump, reps: item.min, why: `Every set reached ${item.max} reps. Go up to ${tidy(kg + jump)} kg.` };
+      const up = loads ? loads.find((l) => l > kg) : kg + jump;
+      if (!up) return { kg, reps: item.max, why: `${tidy(kg)} kg is the heaviest on your list. Lower for three seconds on each rep, or add reps.` };
+      if (loads && up > kg * 1.1) {
+        // Reps at this weight that suggest the bottom of the range is possible with the next one.
+        const ready = Math.min(item.max + 8, Math.ceil(30 * ((up / kg) * (1 + item.min / 30) - 1)));
+        if (low < ready) return { kg, reps: low + 1, why: `Your next weight is ${tidy(up)} kg, a big step from ${tidy(kg)} kg. Build up to ${ready} reps first.` };
+      }
+      return { kg: up, reps: item.min, why: `Every set reached ${item.max} reps. Go up to ${tidy(up)} kg.` };
     }
     if (effort !== null && effort >= 9.5) return { kg, reps: Math.min(low, item.max), why: `Last time was all-out. Repeat ${tidy(kg)} kg and make it smoother.` };
     const reps = Math.min(low + 1, item.max);

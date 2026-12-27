@@ -35,6 +35,16 @@ export interface OwnedEquipment {
   stackKg?: number;
 }
 
+/** Loose weights the person owns. */
+export interface Weights {
+  /** Plate sizes with the total number of plates, both sides together. */
+  plates: { kg: number; count: number }[];
+  /** Weight of the empty bars. */
+  barKg?: number;
+  ezKg?: number;
+  kettlebells: number[];
+}
+
 export type MeasureId = 'weight' | 'waist' | 'hips' | 'chest' | 'arm' | 'thigh' | 'calf' | 'neck' | 'fat';
 export interface Measurement { id: string; profileId: string; at: string; values: Partial<Record<MeasureId, number>> }
 
@@ -49,12 +59,19 @@ export interface PersonGoal {
   start?: number;
 }
 export type Sport = 'tennis' | 'padel' | 'golf';
+export type GolfMode = 'walk' | 'cart' | 'indoor';
 export type StatId = 'firstServe' | 'doubleFaults' | 'unforced' | 'netPoints' | 'fairways' | 'greens' | 'putts';
 /** A match, game or round. */
 export interface Court {
   id: string; profileId: string; at: string; sport: Sport; mins: number; handicap?: number;
   effort?: number; result?: 'won' | 'lost'; stats?: Partial<Record<StatId, number>>;
+  /** Average heart rate. */
   hr?: number;
+  /** Highest heart rate. */
+  peakHr?: number;
+  steps?: number;
+  /** How a round of golf was played. */
+  mode?: GolfMode;
   /** Where it hurt, if anywhere. */
   pain?: string;
 }
@@ -80,8 +97,10 @@ export interface ProgramItem {
 export interface ProgramDay {
   id: string;
   name: string;
-  /** Set on a session built for one sport. */
+  /** Set on a session built for one sport, in programs made before sports were merged. */
   sport?: Sport;
+  /** The sports a merged day trains for. */
+  sports?: Sport[];
   items: ProgramItem[];
 }
 
@@ -130,6 +149,7 @@ export interface State {
   profiles: Profile[];
   activeId: string;
   equipment: OwnedEquipment[];
+  weights: Weights;
   measurements: Measurement[];
   goals: PersonGoal[];
   courts: Court[];

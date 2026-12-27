@@ -7,7 +7,9 @@ import { doubleDays } from '../logic/coach';
 import { bodyNow, FOCUS, personOf } from '../logic/goals';
 import { addProfile, getState, parseState, removeProfile, setState, update, useProfile, useStore } from '../logic/store';
 import { ownedSet, uid } from '../logic/trainer';
-import type { Focus, OwnedEquipment, Profile } from '../logic/types';
+import { tidy } from '../logic/strength';
+import { barLoads, KETTLEBELL_SIZES, PLATE_SIZES } from '../logic/weights';
+import type { Focus, OwnedEquipment, Profile, Weights } from '../logic/types';
 import { BmiLine } from './Body';
 import { Band, Choice, ConfirmButton, MultiChoice, NumField } from '../ui/kit';
 
@@ -102,6 +104,61 @@ function Item({ item }: { item: OwnedEquipment }) {
   );
 }
 
+/** A row of common sizes to tap, plus a field for any other size. */
+function Sizes({ label, sizes, chosen, onChange }: { label: string; sizes: number[]; chosen: number[]; onChange: (v: number[]) => void }) {
+  const [other, setOther] = useState<number>();
+  const [round, setRound] = useState(0);
+  const all = [...new Set([...sizes, ...chosen])].sort((a, b) => a - b);
+  return (
+    <>
+      <MultiChoice label={label} values={chosen.map(String)} options={all.map((n): [string, string] => [String(n), `${n} kg`])} onChange={(v) => onChange(v.map(Number).sort((a, b) => a - b))} />
+      <form key={round} className="inline" onSubmit={(e) => { e.preventDefault(); if (other) onChange([...new Set([...chosen, other])].sort((a, b) => a - b)); setOther(undefined); setRound(round + 1); }}>
+        <NumField label="Another size" unit="kg" max={100} value={other} onChange={setOther} />
+        <button disabled={!other}>Add</button>
+      </form>
+    </>
+  );
+}
+
+/** Plates, bars and kettlebells, so that the trainer only suggests weights that exist. */
+function MyWeights() {
+  const s = useStore();
+  const w = s.weights;
+  const owned = ownedSet(s);
+  const set = (p: Partial<Weights>) => update((x) => ({ weights: { ...x.weights, ...p } }));
+  const bar = owned.has('barbell');
+  const ez = owned.has('ezbar');
+  const loads = bar && w.barKg ? barLoads(w.barKg, w.plates) : [];
+  const own = (name: string, unlocks: EquipId) => update((x) => ({ equipment: [...x.equipment, { id: uid(), name, unlocks: [unlocks] }] }));
+  return (
+    <>
+    <section>
+      <h2>My plates</h2>
+      <Sizes label="Which plate sizes do you have?" sizes={PLATE_SIZES} chosen={w.plates.map((p) => p.kg)}
+        onChange={(v) => set({ plates: v.map((kg) => w.plates.find((p) => p.kg === kg) ?? { kg, count: 2 }) })} />
+      {w.plates.length > 0 && (
+        <div className="stack">
+          <p>How many of each? Count both sides together.</p>
+          <div className="three">{w.plates.map((p) => <NumField key={p.kg} whole label={`${p.kg} kg plates`} max={40} value={p.count} onChange={(count) => set({ plates: w.plates.map((o) => (o.kg === p.kg ? { ...o, count: count ?? 0 } : o)) })} />)}</div>
+          {(bar || ez) && <div className="two">
+            {bar && <NumField label="Empty barbell" unit="kg" max={40} value={w.barKg} onChange={(barKg) => set({ barKg: barKg || undefined })} />}
+            {ez && <NumField label="Empty EZ bar" unit="kg" max={40} value={w.ezKg} onChange={(ezKg) => set({ ezKg: ezKg || undefined })} />}
+          </div>}
+          {!bar && !ez && <p className="note">Your trainer uses plates with a bar. Do you have one? <button className="link" onClick={() => own('Barbell and plates', 'barbell')}>Add a barbell</button></p>}
+          {((bar && !w.barKg) || (ez && !w.ezKg)) && <p className="small">Weigh the empty bar, or check its label. Your trainer needs it to work out the total.</p>}
+          {loads.length > 1 && <p className="small">Your barbell can be loaded from {tidy(loads[0].kg)} to {tidy(loads.at(-1)!.kg)} kg. Your trainer only suggests totals you can make with equal plates on both sides.</p>}
+        </div>
+      )}
+    </section>
+    <section>
+      <h2>My kettlebells</h2>
+      <Sizes label="Which kettlebell weights do you have?" sizes={KETTLEBELL_SIZES} chosen={w.kettlebells} onChange={(kettlebells) => { set({ kettlebells }); if (kettlebells.length && !owned.has('kettlebell')) own('Kettlebell', 'kettlebell'); }} />
+      {w.kettlebells.length > 0 && <p className="small">Your trainer moves you between {new Intl.ListFormat('en').format(w.kettlebells.map((k) => `${k} kg`))}. When the next one is much heavier, it builds up your reps first.</p>}
+    </section>
+    </>
+  );
+}
+
 export function Equipment() {
   const s = useStore();
   const [text, setText] = useState('');
@@ -160,11 +217,12 @@ export function Equipment() {
           <h2>On your list</h2>
           {s.equipment.length ? [...s.equipment].reverse().map((e) => <Item key={e.id} item={e} />) : <p>Nothing yet. Your program will use bodyweight exercises.</p>}
         </section>
+        <MyWeights />
         <section>
           <h2>Smallest weight jump</h2>
           <p>How much you can add at a time. Your trainer uses this when it raises a weight.</p>
           <div className="two">
-            {(['barbell', 'dumbbell', 'kettlebell', 'machine'] as const).map((k) => (
+            {(['barbell', 'dumbbell', 'kettlebell', 'machine'] as const).filter((k) => !(k === 'kettlebell' && s.weights.kettlebells.length) && !(k === 'barbell' && s.weights.barKg && s.weights.plates.length)).map((k) => (
               <NumField key={k} label={k[0].toUpperCase() + k.slice(1)} unit="kg" max={50} value={s.jumps[k]} onChange={(n) => { if (n && n >= 0.25) update((x) => ({ jumps: { ...x.jumps, [k]: n } })); }} />
             ))}
           </div>

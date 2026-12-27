@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SOURCES } from '../data/benchmarks';
-import { PAINS, SPORT_WHY, STATS, WARMUPS } from '../data/sports';
+import { GOLF_MODES, PAINS, SPORT_WHY, STATS, WARMUPS } from '../data/sports';
 import { TEST_KINDS, TESTS } from '../data/tests';
 import { ZONE_IDS, ZONES } from '../data/zones';
 import { fitFor, weeklyLoad, zoneMinutes } from '../logic/coach';
@@ -10,7 +10,7 @@ import { coming, dateKey, daysTo, poorCheck, sportsOf, testDueIn, todaysCheck } 
 import { update, useProfile, useStore } from '../logic/store';
 import { tidy } from '../logic/strength';
 import { uid } from '../logic/trainer';
-import type { Court, Mark, Sport, StatId, TestKind } from '../logic/types';
+import type { Court, GolfMode, Mark, Sport, StatId, TestKind } from '../logic/types';
 import { Band, Choice, ConfirmButton, EffortField, fmtDate, MultiChoice, NumField, PainField } from '../ui/kit';
 import { LineChart } from '../ui/LineChart';
 import { Player } from '../ui/Player';
@@ -23,38 +23,56 @@ export function SportLog({ sport }: { sport: Sport }) {
   const me = useProfile();
   const golf = sport === 'golf';
   const blank = { mins: golf ? 240 : 90, stats: {} as Partial<Record<StatId, number>> };
-  const [d, set] = useState<{ mins?: number; stats: Partial<Record<StatId, number>>; effort?: number; hr?: number; handicap?: number; pain?: string; result?: Court['result'] }>(blank);
+  const [d, set] = useState<{ mins?: number; stats: Partial<Record<StatId, number>>; effort?: number; hr?: number; peakHr?: number; steps?: number; mode?: GolfMode; handicap?: number; pain?: string; result?: Court['result'] }>(blank);
   const [round, setRound] = useState(0);
   const [note, setNote] = useState('');
+  const indoor = d.mode === 'indoor';
+  const mixed = !!d.hr && !!d.peakHr && d.hr > d.peakHr;
+  const heart = (
+    <>
+      <NumField whole label="Average heart rate" unit="bpm" max={230} value={d.hr} onChange={(hr) => set({ ...d, hr })} />
+      <NumField whole label="Max heart rate" unit="bpm" max={230} value={d.peakHr} onChange={(peakHr) => set({ ...d, peakHr })} />
+    </>
+  );
+  const steps = <NumField whole label="Total steps" max={99999} value={d.steps} onChange={(n) => set({ ...d, steps: n })} />;
   return (
     <section>
-      <h2>Log {golf ? 'a round of golf' : `a ${sport} match`}</h2>
+      <h2>Log {golf ? 'golf' : `a ${sport} match`}</h2>
       <form key={round} className="stack" onSubmit={(e) => {
         e.preventDefault();
-        if (!d.mins) return;
+        if (!d.mins || mixed) return;
         const { mins, ...rest } = d;
         update((x) => ({ courts: [...x.courts, { id: uid(), profileId: me.id, at: new Date().toISOString(), sport, mins, ...rest }] }));
         set(blank);
         setRound(round + 1);
         setNote(`Logged.${d.pain ? ' Rest the sore spot, and see a physiotherapist or doctor if it lasts.' : ''} You can see or delete it under Progress.`);
       }}>
+        {golf && <Choice label="How did you play?" value={d.mode ?? ('' as GolfMode)} options={GOLF_MODES} onChange={(mode) => set({
+          ...d, mode, steps: mode === 'walk' ? d.steps : undefined,
+          // Course numbers don't fit an indoor session.
+          ...(mode === 'indoor' ? { stats: {}, handicap: undefined } : {}),
+          mins: mode === 'indoor' && d.mins === 240 ? 60 : mode !== 'indoor' && indoor && d.mins === 60 ? 240 : d.mins,
+        })} />}
         <div className="two">
           <NumField whole label="Time played" unit="min" max={900} value={d.mins} onChange={(mins) => set({ ...d, mins })} />
           <EffortField label="Effort" value={d.effort} onChange={(effort) => set({ ...d, effort })} />
+          {!golf && heart}
+          {(!golf || d.mode === 'walk') && steps}
         </div>
+        {mixed && <p className="note" role="status">The average heart rate is higher than the maximum. Check the two numbers.</p>}
         <details>
           <summary>Add {golf ? 'your numbers' : 'result and numbers'}</summary>
           <div className="stack">
             {!golf && <Choice label="Result" value={d.result ?? ('' as 'won')} options={[['won', 'Won'], ['lost', 'Lost']]} onChange={(result) => set({ ...d, result })} />}
             <div className="two">
-              {golf && <NumField label="Handicap now" max={54} value={d.handicap} onChange={(handicap) => set({ ...d, handicap })} />}
-              {STATS[sport].map((x) => <NumField key={x.id} whole label={x.name} unit={x.unit} max={x.max} value={d.stats[x.id]} onChange={(v) => set({ ...d, stats: { ...d.stats, [x.id]: v } })} />)}
-              <NumField whole label="Average heart rate" unit="bpm" max={230} value={d.hr} onChange={(hr) => set({ ...d, hr })} />
+              {golf && !indoor && <NumField label="Handicap now" max={54} value={d.handicap} onChange={(handicap) => set({ ...d, handicap })} />}
+              {!indoor && STATS[sport].map((x) => <NumField key={x.id} whole label={x.name} unit={x.unit} max={x.max} value={d.stats[x.id]} onChange={(v) => set({ ...d, stats: { ...d.stats, [x.id]: v } })} />)}
+              {golf && heart}
               <PainField options={PAINS} value={d.pain} onChange={(pain) => set({ ...d, pain })} />
             </div>
           </div>
         </details>
-        <button disabled={!d.mins}>Log {golf ? 'round' : 'match'}</button>
+        <button disabled={!d.mins || mixed}>Log {indoor ? 'session' : golf ? 'round' : 'match'}</button>
       </form>
       {note && <p role="status">{note}</p>}
     </section>
@@ -168,7 +186,7 @@ export function WarmUp({ sport }: { sport: Sport }) {
 export function SportWhy({ sport }: { sport: Sport }) {
   return (
     <details>
-      <summary>Why this {sport} session</summary>
+      <summary>Why this work for {sport}</summary>
       <p>{SPORT_WHY[sport].text}</p>
       <p className="small">Our own suggestion for a home gym, inspired by these sources. It isn't any player's program. Stop two or three reps before failure. Sources: {SPORT_WHY[sport].sources.map((x, i) => <span key={x.url}>{i > 0 && ', '}<Cite s={x} /></span>)}</p>
     </details>

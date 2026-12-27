@@ -4,7 +4,9 @@ import { update, useProfile, useStore } from '../logic/store';
 import { bestSet, doneSets, sessionVolume, tidy } from '../logic/strength';
 import { dayPlan, sportsOf } from '../logic/planner';
 import { SportWhy } from './Sport';
-import { focusNames } from '../logic/goals';
+import { partsFor } from '../data/sports';
+import { barLoadsFor } from '../logic/weights';
+import { FOCUS, focusNames } from '../logic/goals';
 import { buildProgram, defaultItem, nextDay, nextTarget, ownedSet, PATTERN_WORDS, sportSlots, startSession, swaps, uid } from '../logic/trainer';
 import type { ExerciseLog, Program, ProgramItem, Session, SetLog } from '../logic/types';
 import { Still } from '../ui/Figure';
@@ -22,7 +24,8 @@ export function Strength() {
   const sports = sportsOf(me);
   const plan = dayPlan(s, me.id);
   const slots = sportSlots(me.focus, me.days);
-  const extras = slots.length > 0 && new Intl.ListFormat('en').format(slots.map((p) => PATTERN_WORDS[p] ?? p));
+  const extras = !sports.length && slots.length > 0 && new Intl.ListFormat('en').format(slots.map((p) => PATTERN_WORDS[p] ?? p));
+  const merged = program?.days.find((d) => d.sports)?.sports;
   const build = () => update((x) => ({ programs: { ...x.programs, [me.id]: buildProgram(me, ownedSet(x), x) } }));
   const blank = () => update((x) => ({ programs: { ...x.programs, [me.id]: { id: uid(), createdAt: new Date().toISOString(), days: [{ id: uid(), name: 'Day 1', items: [] }] } } }));
   const begin = (id: string) => {
@@ -34,7 +37,7 @@ export function Strength() {
   if (!program) {
     return (
       <>
-        <Band tone="strength" title="Your strength program"><p>Your trainer picks exercises for {me.days} days a week from the equipment you own, then adjusts weights and reps from what you log.</p>{sports.length > 0 && <p>You get your own {new Intl.ListFormat('en').format(sports)} sessions, with power work first.</p>}{extras && <p>For {focusNames(me.focus)}, it puts extra focus on {extras}.</p>}</Band>
+        <Band tone="strength" title="Your strength program"><p>Your trainer picks exercises for {me.days} days a week from the equipment you own, then adjusts weights and reps from what you log.</p>{sports.length > 0 && <p>One program covers {new Intl.ListFormat('en').format(sports)} together, with fast work first.</p>}{extras && <p>For {focusNames(me.focus)}, it puts extra focus on {extras}.</p>}</Band>
         <main className="stack">
           {![...ownedSet(s)].some((o) => o !== 'spinbike' && o !== 'treadmill') && <p className="note">You haven't listed any strength equipment, so this will be a bodyweight program. <a href="#equipment">List your equipment first</a></p>}
           <button className="primary" onClick={build}>Build my program</button>
@@ -53,11 +56,18 @@ export function Strength() {
       <main>
         {!draft && plan.ease && <p className="note">{plan.ease} This session will have one set less on each exercise.</p>}
         {!draft && !plan.lift && <p className="note">You play {plan.matchIn === 0 ? 'today' : 'tomorrow'}, so your trainer would rest from strength work. <a href="#matches">Season planner</a></p>}
-        {sports.length > 0 && !program.days.some((d) => d.sport) && <p className="note">Golf, tennis and padel now have their own sessions. Tap Build a new program below to get them.</p>}
+        {sports.length > 0 && !program.days.some((d) => d.sports) && (
+          <div className="note">
+            <p>Your sports can now share one program of {me.days} days a week. It replaces the days below, including changes you made to them. Your logged workouts and weights stay.</p>
+            <ConfirmButton className="" ask="Tap again to replace this program" onConfirm={build}>Merge into one program</ConfirmButton>
+          </div>
+        )}
+        {merged && <section><h2>One program for {new Intl.ListFormat('en').format(merged.map((x) => FOCUS[x].name.toLowerCase()))}</h2>{partsFor(merged).map((t) => <p key={t}>{t}</p>)}</section>}
         {extras && <p className="small">For {focusNames(me.focus)}, your trainer looks after {extras}.</p>}
         {program.days.map((d) => (
           <section key={d.id}>
             <h2 className="row"><span>{d.name}</span>{!draft && d.id !== next?.id && d.items.length > 0 && <button className="link" onClick={() => begin(d.id)}>Do this one</button>}</h2>
+            {d.sports?.length && <p><a href={`#timer-warm-${d.sports[0]}`}>Warm up first</a></p>}
             {d.sport && <p><a href={`#timer-warm-${d.sport}`}>Warm up for {d.sport} first</a></p>}
             <div className="exercises">
               {d.items.map((i) => {
@@ -71,6 +81,7 @@ export function Strength() {
             {d.sport && <SportWhy sport={d.sport} />}
           </section>
         ))}
+        {merged?.map((x) => <SportWhy key={x} sport={x} />)}
         <div className="actions">
           <a className="button" href="#edit-plan">Edit program</a>
           <a className="button" href="#library">Exercise library</a>
@@ -165,6 +176,14 @@ function Rate({ id }: { id: string }) {
   );
 }
 
+/** What to put on the bar for the next set. */
+function Plates({ e, kg }: { e: Exercise; kg: number }) {
+  const s = useStore();
+  const load = kg > 0 && barLoadsFor(s, e)?.find((l) => l.kg === kg);
+  if (!load) return null;
+  return <p className="small">For {tidy(kg)} kg: {tidy(load.bar)} kg bar{load.side.length ? `, with ${load.side.join(' + ')} kg on each side` : ' on its own'}.</p>;
+}
+
 export function Workout() {
   const s = useStore();
   const me = useProfile();
@@ -232,6 +251,7 @@ export function Workout() {
             <section key={e.id} className="lift">
               <a className="lift-head" href={`#exercise-${e.id}`}><Still id={e.anim} t={0.8} /><span><b>{e.name}</b><small>How to do it</small></span></a>
               {i.advice && <p className="advice">{i.advice}</p>}
+              <Plates e={e} kg={(i.log.find((l) => !l.done) ?? i.log.at(-1))?.kg ?? 0} />
               <div className={`sets${weighted ? '' : ' nokg'}`}>
                 <div className="sets-head" aria-hidden="true"><span>Set</span>{weighted && <span>{e.load === 'body' ? '+ kg' : 'kg'}</span>}<span>{e.load === 'time' ? 'Seconds' : 'Reps'}</span><span>Effort</span><span>Done</span></div>
                 {i.log.map((l, n) => (

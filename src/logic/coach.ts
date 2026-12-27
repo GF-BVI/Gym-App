@@ -2,7 +2,7 @@ import { planById, type RunSession } from '../data/running';
 import { FTP_TEST, workoutById, WORKOUTS, type Workout } from '../data/rides';
 import { exerciseById } from '../data/exercises';
 import { fitSessions, type FitSession } from '../data/fitness';
-import { STATS } from '../data/sports';
+import { courtDetails } from '../data/sports';
 import { TESTS } from '../data/tests';
 import { ZONES, type ZoneId } from '../data/zones';
 import { bodyNow, currentFor, FOCUS, GOAL_KINDS, MEASURES, showGoal } from './goals';
@@ -224,8 +224,7 @@ export function summary(state: State, profileId: string, now = new Date()): stri
   const games = state.courts.filter((c) => c.profileId === profileId && c.at >= from);
   lines.push(`Matches and rounds: ${games.length}`);
   for (const c of games) {
-    const stats = STATS[c.sport].filter((x) => c.stats?.[x.id] !== undefined).map((x) => `${x.name.toLowerCase()} ${c.stats![x.id]}${x.unit ?? ''}`);
-    lines.push(`- ${c.sport}, ${c.mins} min${c.effort !== undefined ? `, effort ${c.effort}/10` : ''}${c.result ? `, ${c.result}` : ''}${c.handicap !== undefined ? `, handicap ${c.handicap}` : ''}${stats.length ? `, ${stats.join(', ')}` : ''}${c.pain ? `, pain: ${c.pain.toLowerCase()}` : ''}`);
+    lines.push(`- ${[c.sport, `${c.mins} min`, ...courtDetails(c)].join(', ')}`);
   }
   const loads = weeklyLoad(state, profileId, now, 4);
   if (loads.length) lines.push(`Weekly training load (minutes x effort): ${loads.map((l) => l.load).join(', ')}${loads.some((l) => l.unrated) ? ` (${loads.reduce((n, l) => n + l.unrated, 0)} sessions not rated)` : ''}`);

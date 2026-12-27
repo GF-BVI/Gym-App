@@ -1,6 +1,6 @@
 import { SOURCES, type Source } from './benchmarks';
 import type { Step } from './running';
-import type { Sport, StatId } from '../logic/types';
+import type { Court, GolfMode, Sport, StatId } from '../logic/types';
 
 /** One part of a sport session. The first exercise the person can do is used. */
 export interface Part { sets: number; min: number; max: number; pick: string[] }
@@ -22,21 +22,53 @@ const HOP = ['side-hop', 'step-up'];
 
 const part = (sets: number, min: number, max: number, pick: string[]): Part => ({ sets, min, max, pick });
 
-/** Two sessions per sport: the starter session and a second one that varies the legs, pull and rotation. */
-export const SPORT_SESSIONS: Record<Sport, [Part[], Part[]]> = {
-  golf: [
-    [part(3, 3, 5, JUMP), part(3, 8, 10, HINGE), part(3, 8, 10, PUSH), part(3, 8, 10, PULLDOWN), part(3, 8, 10, LIFT), part(2, 20, 30, ['side-plank'])],
-    [part(3, 3, 5, JUMP), part(3, 8, 10, SIDE), part(3, 8, 10, SQUAT), part(3, 8, 10, ROW), part(3, 8, 10, CHOP), part(2, 20, 30, ['side-plank'])],
-  ],
-  tennis: [
-    [part(3, 4, 5, HOP), part(3, 8, 10, SPLIT), part(3, 8, 10, PUSH), part(3, 10, 12, ROW), part(3, 8, 10, LIFT), part(2, 12, 15, CUFF), part(2, 12, 15, ['db-calf', 'bw-calf'])],
-    [part(3, 3, 5, JUMP), part(3, 8, 10, SIDE), part(3, 8, 10, HINGE), part(3, 8, 10, PULLDOWN), part(3, 8, 10, CHOP), part(2, 12, 15, CUFF), part(2, 12, 15, ['db-calf', 'bw-calf'])],
-  ],
-  padel: [
-    [part(3, 10, 15, ['side-shuffle']), part(3, 8, 10, SIDE), part(3, 10, 12, PUSH), part(3, 10, 12, ROW), part(3, 15, 20, ['pulley-hold', 'side-plank']), part(2, 12, 15, CUFF), part(2, 12, 15, WRIST)],
-    [part(3, 4, 5, HOP), part(3, 8, 10, SPLIT), part(3, 8, 10, HINGE), part(3, 10, 12, PULLDOWN), part(3, 8, 10, CHOP), part(2, 12, 15, CUFF), part(2, 12, 15, WRIST)],
-  ],
+const CALF = ['db-calf', 'bw-calf'];
+const SHUFFLE = ['side-shuffle'];
+const PLANK = ['side-plank'];
+
+/** Fast work for each sport. With several sports, each day takes the next one. */
+const POWER: Record<Sport, Part[]> = {
+  golf: [part(3, 3, 5, JUMP)],
+  tennis: [part(3, 4, 5, HOP), part(3, 3, 5, JUMP)],
+  padel: [part(3, 10, 15, SHUFFLE), part(3, 4, 5, HOP)],
 };
+/** Small muscles and trunk work that one sport needs more than the others. */
+const CARE: Record<Sport, Part[]> = {
+  golf: [part(2, 20, 30, PLANK)],
+  tennis: [part(2, 12, 15, CUFF), part(2, 12, 15, CALF)],
+  padel: [part(2, 12, 15, CUFF), part(2, 12, 15, WRIST)],
+};
+const LEGS: [string[], string[]][] = [[SPLIT, HINGE], [SQUAT, SIDE], [HINGE, SPLIT], [SIDE, SQUAT]];
+
+const turns = <T,>(lists: T[][]): T[] => Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) => lists.flatMap((l) => l.slice(i, i + 1))).flat();
+const unique = (parts: Part[]) => parts.filter((p, i) => parts.findIndex((o) => o.pick === p.pick) === i);
+
+/**
+ * One day of the merged program. Every day has fast work, legs, a push, a pull
+ * and rotation, which golf, tennis and padel share. Then come two smaller parts
+ * that take turns over the week, so each sport gets its own.
+ */
+export function sportParts(sports: Sport[], day: number, level: number, extra: { run: boolean; ride: boolean }): Part[] {
+  const power = unique(turns(sports.map((x) => POWER[x])));
+  const care = unique([...turns(sports.map((x) => CARE[x])), ...(extra.run ? [part(2, 12, 15, CALF)] : []), ...(extra.run || extra.ride ? [part(2, 20, 30, PLANK)] : [])]);
+  const [first, second] = LEGS[day % LEGS.length];
+  return [
+    power[day % power.length], part(3, 8, 10, first), part(3, 8, 10, PUSH), part(3, 8, 10, day % 2 ? PULLDOWN : ROW), part(3, 8, 10, day % 2 ? CHOP : LIFT),
+    ...(level > 1 ? [part(3, 8, 10, second)] : []),
+    ...unique([care[(day * 2) % care.length], care[(day * 2 + 1) % care.length]]),
+  ];
+}
+
+/** What the parts of a merged program are for, in words. */
+export function partsFor(sports: Sport[]): string[] {
+  const has = (x: Sport) => sports.includes(x);
+  const list = (l: Sport[]) => new Intl.ListFormat('en').format(l.filter(has));
+  return [
+    `Fast work, legs, push, pull and rotation: ${list(['golf', 'tennis', 'padel'])}.`,
+    ...(has('tennis') || has('padel') ? [`Outward shoulder rotation: ${list(['tennis', 'padel'])}.`] : []),
+    ...(has('padel') ? ['Forearms: padel.'] : []), ...(has('tennis') ? ['Calves: tennis.'] : []), ...(has('golf') ? ['Side planks: golf.'] : []),
+  ];
+}
 
 /** What the research says and what the sessions borrow from published interviews. */
 export const SPORT_WHY: Record<Sport, { text: string; sources: Source[] }> = {
@@ -81,3 +113,15 @@ export const STATS: Record<Sport, Stat[]> = {
   golf: [{ id: 'greens', name: 'Greens in regulation', max: 18 }, { id: 'putts', name: 'Putts', max: 99 }, { id: 'fairways', name: 'Fairways hit', max: 18 }],
 };
 export const PAINS = ['Elbow', 'Shoulder', 'Back', 'Knee', 'Ankle or foot', 'Other'];
+export const GOLF_MODES: [GolfMode, string][] = [['walk', 'Walked'], ['cart', 'Used a cart'], ['indoor', 'Indoor session']];
+
+/** Everything logged for a match or round after its length, in words. */
+export function courtDetails(c: Court): string[] {
+  return [
+    c.mode && GOLF_MODES.find(([m]) => m === c.mode)?.[1].toLowerCase(), c.result, c.effort !== undefined && `effort ${c.effort}`,
+    c.hr && `average ${c.hr} bpm`, c.peakHr && `max ${c.peakHr} bpm`, c.steps && `${c.steps.toLocaleString('en')} steps`,
+    c.handicap !== undefined && `handicap ${c.handicap}`,
+    ...STATS[c.sport].map((x) => c.stats?.[x.id] !== undefined && `${x.name.toLowerCase()} ${c.stats[x.id]}${x.unit ?? ''}`),
+    c.pain && `pain: ${c.pain.toLowerCase()}`,
+  ].filter((x): x is string => !!x);
+}

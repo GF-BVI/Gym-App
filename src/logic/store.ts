@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { uid } from './trainer';
+import { emptyWeights } from './weights';
 import { EQUIPMENT, KNOWN_GYMS, type EquipId } from '../data/equipment';
 import type { Focus, Measurement, OwnedEquipment, Profile, State } from './types';
 
@@ -9,6 +10,7 @@ export const emptyState = (): State => ({
   version: 1, profiles: [], activeId: '', 
   equipment: [{ id: 'bike', name: 'Reebok GSB One spinning bike', unlocks: ['spinbike'] },
     { id: 'homegym', name: KNOWN_GYMS[0].name, unlocks: KNOWN_GYMS[0].unlocks, stackKg: KNOWN_GYMS[0].stackKg }],
+  weights: emptyWeights(),
   measurements: [], goals: [], courts: [], checks: [], tests: [], matches: [],
   jumps: { barbell: 2.5, dumbbell: 2, kettlebell: 4, machine: 5 },
   programs: {}, drafts: {}, sessions: [], oneRms: [], runPlans: {}, runs: [], rides: [], ftps: [], levels: [],
@@ -57,6 +59,7 @@ export function parseState(text: string): State | null {
     if (MAPS.some((k) => !s[k] || typeof s[k] !== 'object' || Array.isArray(s[k]))) return null;
     if (!s.profiles.every((p) => p && typeof p.id === 'string' && typeof p.name === 'string')) return null;
     s.jumps = { ...emptyState().jumps, ...s.jumps };
+    if (!s.weights || !Array.isArray(s.weights.plates) || !Array.isArray(s.weights.kettlebells)) s.weights = emptyWeights();
     if (!s.profiles.some((p) => p.id === s.activeId)) s.activeId = s.profiles[0]?.id ?? '';
     return s;
   } catch {

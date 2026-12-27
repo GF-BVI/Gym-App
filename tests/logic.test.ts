@@ -6,7 +6,7 @@ import { EQUIPMENT } from '../src/data/equipment';
 import { knownGym, recognise } from '../src/logic/equipment';
 import { currentFor, goalsFor, progress } from '../src/logic/goals';
 import { planById, planFor, RUN_PLANS, totalSecs } from '../src/data/running';
-import { SPORT_SESSIONS, WARMUPS } from '../src/data/sports';
+import { courtDetails, sportParts, WARMUPS } from '../src/data/sports';
 import { fitSessions } from '../src/data/fitness';
 import { activities, nextFit, nextRide, suggest, summary, weekDone, weeklyLoad, zoneMinutes } from '../src/logic/coach';
 import { heartRange, maxHeart } from '../src/logic/heart';
@@ -16,6 +16,7 @@ import { ftpFrom20, levelFor, zones } from '../src/logic/power';
 import { emptyState, parseState } from '../src/logic/store';
 import { bestSet, estimate1Rm, maxHistory } from '../src/logic/strength';
 import { buildProgram, nextDay, nextTarget, ownedSet, sportSlots, startSession, styleOf } from '../src/logic/trainer';
+import { barLoads } from '../src/logic/weights';
 import type { PersonGoal, Profile, SetLog, State } from '../src/logic/types';
 
 const profile: Profile = { id: 'p', name: 'Test', focus: ['muscle'], level: 2, days: 3 };
@@ -30,7 +31,7 @@ describe('library', () => {
   it('has unique ids and usable content', () => {
     expect(exerciseById.size).toBe(EXERCISES.length);
     for (const e of EXERCISES) expect(e.cues.length).toBe(3);
-    for (const id of Object.values(SPORT_SESSIONS).flat(2).flatMap((p) => p.pick)) expect(exerciseById.has(id), id).toBe(true);
+    for (const id of [0, 1, 2, 3].flatMap((d) => sportParts(['golf', 'tennis', 'padel'], d, 3, { run: true, ride: true })).flatMap((p) => p.pick)) expect(exerciseById.has(id), id).toBe(true);
   });
   it('keeps every limb reachable in both poses', () => {
     for (const [id, anim] of Object.entries(ANIMATIONS) as [string, Anim][])
@@ -88,6 +89,41 @@ describe('progression', () => {
   });
   it('keeps profiles apart', () =>
     expect(nextTarget(withSets([set(20, 12)]), 'other', item).kg).toBe(0));
+});
+
+describe('own weights', () => {
+  const plates = [{ kg: 10, count: 4 }, { kg: 5, count: 2 }, { kg: 1.25, count: 3 }];
+  const withBar = (s: State): State => ({ ...s, equipment: [{ id: 'b', name: 'Barbell', unlocks: ['barbell'] }, { id: 'k', name: 'Kettlebell', unlocks: ['kettlebell'] }], weights: { plates, barKg: 20, kettlebells: [8, 16, 12] } });
+  const press = { exerciseId: 'bench-press', sets: 3, min: 6, max: 8 };
+  const swing = { exerciseId: 'kb-swing', sets: 3, min: 10, max: 12 };
+  it('lists what fits on a bar with equal sides', () => {
+    const loads = barLoads(20, plates);
+    expect(loads.map((l) => l.kg)).toEqual([20, 22.5, 30, 32.5, 40, 42.5, 50, 52.5, 60, 62.5, 70, 72.5]);
+    expect(loads.at(-1)!.side).toEqual([10, 10, 5, 1.25]);
+  });
+  it('goes up, down and starts only at loads that exist', () => {
+    const full = (kg: number, reps: number) => withBar(withSets([set(kg, reps), set(kg, reps), set(kg, reps)], press));
+    expect(nextTarget(full(50, 8), 'p', press).kg).toBe(52.5);
+    expect(nextTarget(full(50, 4), 'p', press).kg).toBe(42.5);
+    expect(nextTarget(full(72.5, 8), 'p', press)).toMatchObject({ kg: 72.5 });
+    expect(nextTarget(full(55, 7), 'p', press).kg).toBe(52.5);
+    const max = { ...withBar(emptyState()), oneRms: [{ id: 'r', profileId: 'p', at: '2026-01-01', exerciseId: 'bench-press', kg: 60 }] };
+    expect(nextTarget(max, 'p', press).kg).toBe(42.5);
+  });
+  it('builds reps before a big step between kettlebells', () => {
+    const at = (reps: number) => withBar(withSets([set(12, reps), set(12, reps), set(12, reps)], swing));
+    expect(nextTarget(at(12), 'p', swing)).toMatchObject({ kg: 12, reps: 13 });
+    expect(nextTarget(at(20), 'p', swing)).toMatchObject({ kg: 16, reps: 10 });
+  });
+  it('keeps the old steps when nothing is listed', () => {
+    const s = withSets([set(50, 8), set(50, 8), set(50, 8)], press);
+    expect(nextTarget(s, 'p', press).kg).toBe(52.5);
+  });
+  it('reads data saved before weights existed, with nothing lost', () => {
+    const { weights: _, ...old } = { ...withSets([set(20, 10)]), activeId: 'p', courts: [{ id: 'c', profileId: 'p', at: 'x', sport: 'golf' as const, mins: 200, hr: 110 }],
+      programs: { p: { id: 'q', createdAt: 'x', days: [{ id: 'd', name: 'Golf session', sport: 'golf' as const, items: [press] }] } } };
+    expect(parseState(JSON.stringify(old))).toEqual({ ...old, weights: { plates: [], kettlebells: [] } });
+  });
 });
 
 describe('one-rep max', () => {
@@ -268,17 +304,27 @@ describe('body fat estimate', () => {
 describe('sport sessions', () => {
   const owned = ownedSet(emptyState());
   const names = (p: ReturnType<typeof buildProgram>) => p.days.map((d) => d.name);
-  it('builds two sessions for one sport, around general days', () => {
-    expect(names(buildProgram({ ...profile, focus: ['golf'] }, owned))).toEqual(['Golf session', 'Full body A', 'Golf session']);
-    expect(names(buildProgram({ ...profile, focus: ['tennis', 'padel'], days: 2 }, owned))).toEqual(['Tennis session', 'Padel session']);
-    expect(names(buildProgram({ ...profile, focus: ['tennis', 'padel', 'golf', 'stronger'], days: 2 }, owned))).toEqual(['Tennis session', 'Full body A', 'Padel session', 'Golf session']);
+  it('builds one program with exactly the chosen days', () => {
+    for (const days of [2, 3, 4] as const) for (const level of [1, 2, 3] as const) {
+      const p = buildProgram({ ...profile, focus: ['tennis', 'padel', 'golf', 'stronger'], days, level }, owned);
+      expect(names(p)).toEqual(['Full body A', 'Full body B', 'Full body C', 'Full body D'].slice(0, days));
+      const all = p.days.map((d) => d.items.map((i) => exerciseById.get(i.exerciseId)!));
+      for (const d of all) {
+        expect(d.length).toBeLessThanOrEqual(8);
+        expect(d[0].pattern === 'power' || d[0].id === 'step-up').toBe(true);
+        for (const want of [['hpush'], ['hpull', 'vpull'], ['rotation'], ['squat', 'hinge', 'lunge', 'lateral']]) expect(d.some((e) => want.includes(e.pattern)), want.join()).toBe(true);
+      }
+      // Every sport's own part shows up during the week.
+      const ids = all.flat().map((e) => e.id);
+      for (const id of ['pulley-external-rotation', 'pulley-wrist-extension', 'side-plank']) expect(ids, `${days} days`).toContain(id);
+    }
   });
-  it('matches the researched starter session on the home gym, power first', () => {
-    const ids = (focus: 'golf' | 'tennis' | 'padel', level: 1 | 2) => buildProgram({ ...profile, focus: [focus], level }, owned).days[0].items.map((i) => i.exerciseId);
-    expect(ids('golf', 2)).toEqual(['squat-jump', 'pull-through', 'chest-press-machine', 'lat-pulldown', 'pulley-rotation', 'side-plank']);
-    expect(ids('golf', 1)[0]).toBe('step-up');
-    expect(ids('tennis', 2)).toEqual(['side-hop', 'cable-split-squat', 'chest-press-machine', 'cable-row', 'pulley-rotation', 'pulley-external-rotation', 'bw-calf']);
-    expect(ids('padel', 1)).toEqual(['side-shuffle', 'lateral-lunge', 'chest-press-machine', 'cable-row', 'pulley-hold', 'pulley-external-rotation', 'pulley-wrist-extension']);
+  it('lets getting stronger set the reps of the big lifts', () => {
+    const press = buildProgram({ ...profile, focus: ['golf', 'stronger'] }, owned).days[0].items.find((i) => i.exerciseId === 'chest-press-machine');
+    expect(press).toMatchObject({ sets: 4, min: 4, max: 6 });
+  });
+  it('describes a walked round', () => {
+    expect(courtDetails({ id: 'c', profileId: 'p', at: 'x', sport: 'golf', mins: 240, mode: 'walk', steps: 14200, peakHr: 150 })).toEqual(['walked', 'max 150 bpm', '14,200 steps']);
   });
   it('gives the home gym loaded legs on general days', () => {
     const p = buildProgram(profile, owned);
@@ -291,7 +337,7 @@ describe('sport sessions', () => {
     const p = { ...profile, focus: ['golf' as const], days: 2 as const };
     const day = buildProgram(p, new Set([...owned, 'pullupbar']), { ...emptyState(), profiles: [p], goals }).days[0];
     expect(day.items.map((i) => i.exerciseId)).toContain('pullup');
-    expect(day.items.map((i) => i.exerciseId)).not.toContain('lat-pulldown');
+    expect(day.items.map((i) => i.exerciseId)).not.toContain('cable-row');
   });
   it('keeps warm-ups between five and ten minutes', () => {
     for (const w of Object.values(WARMUPS)) { expect(totalSecs(w)).toBeGreaterThanOrEqual(300); expect(totalSecs(w)).toBeLessThanOrEqual(600); }

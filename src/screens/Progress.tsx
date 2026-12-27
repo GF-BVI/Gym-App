@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { exerciseById } from '../data/exercises';
 import { workoutById } from '../data/rides';
-import { STATS } from '../data/sports';
+import { courtDetails, STATS } from '../data/sports';
 import { LoadView } from './Sport';
 import { FOCUS } from '../logic/goals';
 import { summary } from '../logic/coach';
@@ -97,7 +97,11 @@ export function Progress() {
               const pts = courts.filter((c) => c.sport === sp && c.stats?.[x.id] !== undefined);
               return pts.length > 1 && <LineChart key={x.id} title={`${FOCUS[sp].name}: ${x.name.toLowerCase()}`} unit={x.unit ?? ''} points={pts.map((c) => ({ at: c.at, value: c.stats![x.id]! }))} />;
             }))}
-            <section><h2>Games and rounds</h2>{[...courts].reverse().map((c) => <p className="row" key={c.id}><span>{FOCUS[c.sport].name}, {c.mins} min{c.result ? `, ${c.result}` : ''}{c.effort !== undefined ? `, effort ${c.effort}` : ''}{c.handicap !== undefined ? `, handicap ${c.handicap}` : ''}{STATS[c.sport].filter((x) => c.stats?.[x.id] !== undefined).map((x) => `, ${x.name.toLowerCase()} ${c.stats![x.id]}${x.unit ?? ''}`).join('')}{c.pain ? `, pain: ${c.pain.toLowerCase()}` : ''} <small>{fmtDate(c.at)}</small></span><Del k="courts" rid={c.id} /></p>)}</section>
+            {(Object.keys(STATS) as (keyof typeof STATS)[]).map((sp) => {
+              const pts = courts.filter((c) => c.sport === sp && c.steps);
+              return pts.length > 1 && <LineChart key={sp} title={`${FOCUS[sp].name}: steps`} unit="steps" points={pts.map((c) => ({ at: c.at, value: c.steps! }))} />;
+            })}
+            <section><h2>Games and rounds</h2>{[...courts].reverse().map((c) => <p className="row" key={c.id}><span>{FOCUS[c.sport].name}, {c.mins} min{courtDetails(c).map((x) => `, ${x}`).join('')} <small>{fmtDate(c.at)}</small></span><Del k="courts" rid={c.id} /></p>)}</section>
           </>
         )}
         <section>
