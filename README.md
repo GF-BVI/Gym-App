@@ -7,7 +7,7 @@ An installable web app for strength, running and cycling training. Built for And
 - **Running:** guided plans to a first 5 km and a first 10 km.
 - **Cycling:** power test, watt targets, zones, and resistance levels learned from your own bike.
 - **Goals:** targets for running, tennis, padel, golf, cycling, fitness and strength, compared with published figures.
-- **Body:** BMI and measurements over time.
+- **Body:** BMI, waist-to-height ratio, a US Navy body fat estimate, and measurements over time.
 - **Progress:** history, personal bests, tested and estimated one-rep max, and charts.
 
 All training data stays in the browser on the phone. There is no server or account. Use the backup in Profiles to move it.

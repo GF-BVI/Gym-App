@@ -42,6 +42,15 @@ export const FOCUS: Record<Focus, { name: string; goals: GoalKind[] }> = {
   muscle: { name: 'Build muscle', goals: ['bench', 'squat', 'deadlift', 'pullup'] },
 };
 
+/** Goal types for everything chosen, the first choice of each focus leading. */
+export function goalsFor(focus: Focus[]): GoalKind[] {
+  const lists = focus.map((f) => FOCUS[f].goals);
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  return [...new Set(Array.from({ length: longest }, (_, i) => lists.flatMap((l) => l.slice(i, i + 1))).flat())];
+}
+
+export const focusNames = (focus: Focus[]) => new Intl.ListFormat('en').format(focus.map((f) => FOCUS[f].name.toLowerCase()));
+
 export function showGoal(kind: GoalKind, value: number) {
   const u = GOAL_KINDS[kind].unit;
   if (u === 'min') {

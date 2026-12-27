@@ -73,7 +73,7 @@ export function Today() {
   const ftp = currentFtp(s, me.id);
   const goals = s.goals.filter((g) => g.profileId === me.id);
   const weight = bodyNow(s, me.id).weight;
-  const sport = me.focus === 'tennis' || me.focus === 'padel' || me.focus === 'golf' ? me.focus : null;
+  const sports = me.focus.filter((f): f is Sport => f === 'tennis' || f === 'padel' || f === 'golf');
   return (
     <>
       <header className="band ink home">
@@ -101,7 +101,7 @@ export function Today() {
             </div>
           </section>
         )}
-        {sport && <SportLog sport={sport} />}
+        {sports.map((sport) => <SportLog key={sport} sport={sport} />)}
         <nav className="list" aria-label="More">
           {!goals.length && <a href="#goals"><b>Set a goal</b><span>Compare with published figures</span></a>}
           <a href="#body"><b>Body measurements</b><span>{weight ? `${weight} kg` : 'Start tracking'}</span></a>

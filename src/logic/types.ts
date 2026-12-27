@@ -9,7 +9,8 @@ export type Focus = 'running' | 'tennis' | 'padel' | 'golf' | 'cycling' | 'fitte
 export interface Profile {
   id: string;
   name: string;
-  focus: Focus;
+  /** Everything the person trains for, at least one. */
+  focus: Focus[];
   level: 1 | 2 | 3;
   days: 2 | 3 | 4;
   /** Kept as a year so that age stays right over time. */

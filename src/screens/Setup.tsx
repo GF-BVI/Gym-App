@@ -8,7 +8,7 @@ import { addProfile, getState, parseState, removeProfile, setState, update, useP
 import { ownedSet, uid } from '../logic/trainer';
 import type { Focus, OwnedEquipment, Profile } from '../logic/types';
 import { BmiLine } from './Body';
-import { Band, Choice, ConfirmButton, NumField } from '../ui/kit';
+import { Band, Choice, ConfirmButton, MultiChoice, NumField } from '../ui/kit';
 
 type Draft = Omit<Profile, 'id'>;
 const FOCUSES = (Object.keys(FOCUS) as Focus[]).map((f): [Focus, string] => [f, FOCUS[f].name]);
@@ -23,12 +23,13 @@ export function saveWeight(profileId: string, weight?: number) {
 }
 
 export function ProfileForm({ initial, initialWeight, onSave, action }: { initial?: Draft; initialWeight?: number; onSave: (d: Draft, weight?: number) => void; action: string }) {
-  const [d, set] = useState<Draft>(initial ?? { name: '', focus: 'stronger', level: 1, days: 3 });
+  const [d, set] = useState<Draft>(initial ?? { name: '', focus: [], level: 1, days: 3 });
   const [weight, setWeight] = useState(initialWeight);
+  const ready = d.name.trim().length > 0 && d.focus.length > 0;
   const year = new Date().getFullYear();
   const age = d.bornYear ? year - d.bornYear : undefined;
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (d.name.trim()) onSave({ ...d, name: d.name.trim() }, weight); }}>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (ready) onSave({ ...d, name: d.name.trim() }, weight); }}>
       <label className="field"><span>Name</span><span className="input"><input value={d.name} maxLength={30} autoComplete="off" onChange={(e) => set({ ...d, name: e.target.value })} /></span></label>
       <Choice label="Gender" value={d.gender ?? ('' as Gender)} options={GENDERS} onChange={(gender) => set({ ...d, gender })} />
       <div className="three">
@@ -37,11 +38,12 @@ export function ProfileForm({ initial, initialWeight, onSave, action }: { initia
         <NumField label="Weight" unit="kg" max={400} value={weight} onChange={setWeight} />
       </div>
       <BmiLine weight={weight} height={d.heightCm} age={age} />
-      <Choice label="What are you training for?" value={d.focus} options={FOCUSES} onChange={(focus) => set({ ...d, focus })} />
+      <MultiChoice label="What are you training for? Choose all that apply" values={d.focus} options={FOCUSES} onChange={(focus) => set({ ...d, focus })} />
       <Choice label="Strength training experience" value={d.level} options={LEVELS} onChange={(level) => set({ ...d, level })} />
       <Choice label="Strength days a week" value={d.days} options={DAYS} onChange={(days) => set({ ...d, days })} />
       <p className="small">Age, gender, height and weight are optional. They are used for BMI and to compare your goals with published figures, and they stay on this phone.</p>
-      <button className="primary" disabled={!d.name.trim()}>{action}</button>
+      {!ready && <p className="small">Add a name and choose at least one thing you train for.</p>}
+      <button className="primary" disabled={!ready}>{action}</button>
     </form>
   );
 }

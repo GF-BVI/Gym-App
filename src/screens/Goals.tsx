@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { compare } from '../data/benchmarks';
 import { exerciseById, canDo } from '../data/exercises';
 import { planById, planFor } from '../data/running';
-import { currentFor, FOCUS, GOAL_KINDS, personOf, progress, reached, showGoal } from '../logic/goals';
+import { currentFor, GOAL_KINDS, goalsFor, personOf, progress, reached, showGoal } from '../logic/goals';
 import { update, useProfile, useStore } from '../logic/store';
 import { ownedSet, uid } from '../logic/trainer';
 import type { GoalKind } from '../logic/types';
@@ -17,7 +17,7 @@ function GoalForm({ onDone }: { onDone: () => void }) {
   const me = useProfile();
   const taken = new Set(s.goals.filter((g) => g.profileId === me.id).map((g) => g.kind));
   const all = Object.keys(GOAL_KINDS) as GoalKind[];
-  const mine = FOCUS[me.focus].goals;
+  const mine = goalsFor(me.focus);
   const order = [...mine, ...all.filter((k) => !mine.includes(k))].filter((k) => !taken.has(k));
   const [kind, setKind] = useState<GoalKind>(order[0]);
   const [more, setMore] = useState(false);

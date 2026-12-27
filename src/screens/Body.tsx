@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { bmi, bmiClass, SOURCES, waistClass } from '../data/benchmarks';
+import { bmi, bmiClass, navyBodyFat, SOURCES, waistClass, type Gender, type Tape } from '../data/benchmarks';
 import { bodyNow, MEASURE_IDS, MEASURES, measurementsOf, personOf } from '../logic/goals';
 import { update, useProfile, useStore } from '../logic/store';
 import { tidy } from '../logic/strength';
@@ -27,6 +27,33 @@ export function BmiLine({ weight, height, age }: { weight?: number; height?: num
   );
 }
 
+/** The two checks that use a tape measure, because BMI can't tell muscle from fat. */
+function TapeLines({ tape, height, gender }: { tape: Tape; height: number; gender?: Gender }) {
+  const ratio = tape.waist ? tape.waist / height : null;
+  const sexes = gender === 'male' || gender === 'female' ? [gender] : (['male', 'female'] as const);
+  const needed = (['waist', 'neck', ...(sexes.includes('female') ? ['hips' as const] : [])] as const).filter((m) => !tape[m]);
+  const fats = sexes.map((sex) => ({ sex, fat: navyBodyFat(sex, tape, height) }));
+  const words = needed.map((m) => MEASURES[m].name.toLowerCase());
+  return (
+    <>
+      <section className="bmi">
+        <h2>Waist to height</h2>
+        {ratio ? <p className="figure-line"><b>{ratio.toFixed(2)}</b> {waistClass(ratio).toLowerCase()}</p> : <p>Add your waist below to see this.</p>}
+        <p className="small">Aim to keep your waist under half your height. This applies to muscular people too. Source: <a href={SOURCES.nice.url} target="_blank" rel="noreferrer">{SOURCES.nice.name}</a></p>
+      </section>
+      <section className="bmi">
+        <h2>Body fat estimate</h2>
+        {words.length > 0
+          ? <p>Add your {words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0]} below to see this.</p>
+          : fats.map(({ sex, fat }) => (
+            <p key={sex} className="figure-line">{fat === null ? 'These measurements don\'t give a sensible result. Check them and measure again.' : <><b>{Math.round(fat)}%</b> {sexes.length > 1 ? `with the ${sex} formula` : 'by the US Navy tape method'}</>}</p>
+          ))}
+        <p className="small">Use it to follow change, not as an exact figure. Against body scans, individual results often differed by 4 points or more, reading low for men and high for women on average. The method measures a man's waist at the navel and a woman's at the narrowest point, so your midway waist can shift the result a little. Source: <a href={SOURCES.tape.url} target="_blank" rel="noreferrer">{SOURCES.tape.name}</a></p>
+      </section>
+    </>
+  );
+}
+
 export function Body() {
   const s = useStore();
   const me = useProfile();
@@ -41,7 +68,6 @@ export function Body() {
   const id = tracked.includes(pick) ? pick : tracked[0];
   const points = id ? list.filter((m) => m.values[id]).map((m) => ({ at: m.at, value: m.values[id]! })) : [];
   const change = points.length > 1 ? points[points.length - 1].value - points[0].value : 0;
-  const ratio = now.waist && me.heightCm ? now.waist / me.heightCm : null;
   const age = personOf(s, me.id).age;
   return (
     <>
@@ -49,7 +75,7 @@ export function Body() {
       <main className="tone-body">
         {!me.heightCm && <p className="note"><a href="#profiles">Add your height</a> to see your BMI.</p>}
         <BmiLine weight={now.weight} height={me.heightCm} age={age} />
-        {ratio && (age === undefined || age >= 18) && <p><b>Waist to height: {ratio.toFixed(2)}.</b> {waistClass(ratio)}. Aim to keep your waist under half your height. <a href={SOURCES.nice.url} target="_blank" rel="noreferrer">Source</a></p>}
+        {me.heightCm && (age === undefined || age >= 18) && <TapeLines tape={now} height={me.heightCm} gender={me.gender} />}
         {id && (
           <section>
             <h2>Your trend</h2>

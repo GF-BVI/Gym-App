@@ -29,16 +29,30 @@ const TEMPLATES: Record<2 | 3 | 4, { name: string; slots: Pattern[] }[]> = {
   ],
 };
 
-export const styleOf = (f: Focus): Style => (f === 'stronger' ? 'strength' : f === 'fitter' ? 'fitness' : 'muscle');
+/** With several choices, the one that needs the heaviest work decides sets and reps. */
+export const styleOf = (f: Focus[]): Style =>
+  f.includes('stronger') ? 'strength' : f.includes('muscle') ? 'muscle' : f.includes('fitter') ? 'fitness' : 'muscle';
 
-/** Extra work each sport gets, spread over the week. */
-export const SPORT_EXTRAS: Partial<Record<Focus, { slots: Pattern[]; why: string }>> = {
-  running: { slots: ['calves', 'lunge', 'core', 'hams'], why: 'calves, single-leg strength, hamstrings and core' },
-  tennis: { slots: ['reardelt', 'lunge', 'core', 'calves', 'hips'], why: 'shoulders, lunges, core, calves and hips' },
-  padel: { slots: ['core', 'lunge', 'reardelt', 'calves', 'hips'], why: 'core, lunges, shoulders, calves and hips' },
-  golf: { slots: ['core', 'hinge', 'hpush', 'hips', 'hpull'], why: 'hips and legs, core and upper body strength' },
-  cycling: { slots: ['quads', 'hinge', 'core', 'hpull'], why: 'quads, hips, core and upper back' },
+/** What each sport asks for beyond the basic program, most important first. */
+const SPORT_EXTRAS: Partial<Record<Focus, Pattern[]>> = {
+  running: ['calves', 'lunge', 'core', 'hams'],
+  tennis: ['reardelt', 'lunge', 'core', 'calves', 'hips'],
+  padel: ['core', 'lunge', 'reardelt', 'calves', 'hips'],
+  golf: ['core', 'hinge', 'hpush', 'hips', 'hpull'],
+  cycling: ['quads', 'hinge', 'core', 'hpull'],
 };
+
+export const PATTERN_WORDS: Partial<Record<Pattern, string>> = {
+  calves: 'calves', lunge: 'single-leg strength', core: 'core', hams: 'hamstrings', reardelt: 'shoulders', hips: 'inner and outer hips',
+  hinge: 'glutes and back of the legs', hpush: 'chest and arms', hpull: 'upper back', quads: 'quads',
+};
+
+/** Extras for all chosen sports, taken in turns, at most two a day so workouts stay a sensible length. */
+export function sportSlots(focus: Focus[], days: number): Pattern[] {
+  const lists = focus.flatMap((f) => (SPORT_EXTRAS[f] ? [SPORT_EXTRAS[f]] : []));
+  const turns = Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) => lists.flatMap((l) => l.slice(i, i + 1))).flat();
+  return [...new Set(turns)].slice(0, days * 2);
+}
 
 /** Tops up a day when little equipment is owned. */
 const FILLERS: Pattern[] = ['cardio', 'core', 'squat', 'hpush', 'hinge', 'lunge'];
@@ -103,7 +117,7 @@ export function buildProgram(profile: Profile, owned: Set<string>, state?: State
       if (!plan[d].goals.some((i) => i.exerciseId === e.id))
         plan[d].goals.push(e.id === 'band-pulldown' ? prescribe(e, 'muscle', profile.level) : towards(e, g, now, profile.level));
   }
-  SPORT_EXTRAS[profile.focus]?.slots.forEach((slot, i) => {
+  sportSlots(profile.focus, n).forEach((slot, i) => {
     const d = plan[i % n];
     if (!d.slots.includes(slot)) d.slots.push(slot);
   });

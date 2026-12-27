@@ -23,7 +23,7 @@ interface Legacy {
   custom?: { id: string; name: string; like?: EquipId }[];
   equipment?: OwnedEquipment[];
   measurements?: Measurement[];
-  profiles?: (Profile & { goal?: string; weightKg?: number })[];
+  profiles?: (Omit<Profile, 'focus'> & { focus?: Focus | Focus[]; goal?: string; weightKg?: number })[];
 }
 
 function migrate(raw: Legacy): object {
@@ -41,7 +41,7 @@ function migrate(raw: Legacy): object {
       const { goal, weightKg, ...rest } = p;
       if (weightKg) added.push({ id: uid(), profileId: p.id, at: new Date().toISOString(), values: { weight: weightKg } });
       const old: Record<string, Focus> = { strength: 'stronger', muscle: 'muscle', fitness: 'fitter' };
-      return { ...rest, focus: p.focus ?? old[goal ?? ''] ?? 'fitter' };
+      return { ...rest, focus: Array.isArray(p.focus) && p.focus.length ? p.focus : [typeof p.focus === 'string' ? p.focus : old[goal ?? ''] ?? 'fitter'] };
     });
   if (added.length) out.measurements = [...(raw.measurements ?? []), ...added];
   return out;

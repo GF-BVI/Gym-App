@@ -68,7 +68,7 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
     options.push({ kind: 'ride', title: ride.name, href: '#ride', score: Math.min(since('ride'), 7) - 1, why: ride.purpose });
   }
   // The person's own sport comes first.
-  options.forEach((o) => { if ((profile.focus === 'running' && o.kind === 'run') || (profile.focus === 'cycling' && o.kind === 'ride')) o.score += 2; });
+  options.forEach((o) => { if ((profile.focus.includes('running') && o.kind === 'run') || (profile.focus.includes('cycling') && o.kind === 'ride')) o.score += 2; });
   // Two strength days in a row are the last choice.
   if (since('strength') === 1) options.forEach((o) => { if (o.kind === 'strength') o.score = -5; });
   options.sort((a, b) => b.score - a.score);
@@ -79,7 +79,7 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
 export function summary(state: State, profileId: string, now = new Date()): string {
   const p = state.profiles.find((x) => x.id === profileId)!;
   const from = new Date(localDay(now).getTime() - 28 * DAY).toISOString();
-  const lines = [`Training summary, last 4 weeks. Focus: ${p.focus}. Strength days per week: ${p.days}.`];
+  const lines = [`Training summary, last 4 weeks. Focus: ${p.focus.join(', ')}. Strength days per week: ${p.days}.`];
   for (const g of state.goals.filter((x) => x.profileId === profileId)) {
     const now = currentFor(state, profileId, g.kind, g);
     lines.push(`Goal: ${GOAL_KINDS[g.kind].name}, target ${showGoal(g.kind, g.target)}${now ? `, now ${showGoal(g.kind, now)}` : ''}`);

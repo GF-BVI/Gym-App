@@ -58,6 +58,22 @@ export function Choice<T extends string | number>({ label, value, options, onCha
   );
 }
 
+export function MultiChoice<T extends string>({ label, values, options, onChange }: {
+  label: string; values: T[]; options: [T, string][]; onChange: (v: T[]) => void;
+}) {
+  return (
+    <fieldset className="choice">
+      <legend>{label}</legend>
+      <div>
+        {options.map(([v, name]) => {
+          const on = values.includes(v);
+          return <button type="button" key={v} aria-pressed={on} onClick={() => onChange(on ? values.filter((o) => o !== v) : [...values, v])}>{name}</button>;
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Asks for a second tap instead of opening a dialog. */
 export function ConfirmButton({ children, ask, onConfirm, className = 'link' }: { children: ReactNode; ask: string; onConfirm: () => void; className?: string }) {
   const [armed, setArmed] = useState(false);

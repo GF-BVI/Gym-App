@@ -19,6 +19,7 @@ const S = {
   golf: { name: 'USGA 2025 figures, reported by TheGrint', url: 'https://thegrint.com/range/post/golfers-handicap-distribution-average-golf-handicap' },
   who: { name: 'World Health Organization, physical activity', url: 'https://www.who.int/News-Room/Fact-Sheets/Detail/Physical-Activity' },
   nice: { name: 'NICE guideline NG246', url: 'https://www.nice.org.uk/guidance/NG246/chapter/Identifying-and-assessing-overweight-obesity-and-central-adiposity' },
+  tape: { name: 'US Marine Corps study of tape and DXA scans (2022)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9008774/' },
 } satisfies Record<string, Source>;
 export const SOURCES = S;
 
@@ -147,4 +148,18 @@ export function bmiClass(value: number) {
 export function waistClass(ratio: number) {
   const r = Math.round(ratio * 100) / 100;
   return r < 0.4 ? 'Below the healthy range' : r < 0.5 ? 'Healthy range' : r < 0.6 ? 'Increased health risk' : 'Further increased health risk';
+}
+
+export interface Tape { waist?: number; neck?: number; hips?: number }
+/**
+ * US Navy (Hodgdon and Beckett) body fat estimate, in percent. Measurements are in cm; the equations use inches.
+ * Null when a measurement is missing or the result is not believable.
+ */
+export function navyBodyFat(sex: 'male' | 'female', { waist, neck, hips }: Tape, heightCm?: number) {
+  if (!waist || !neck || !heightCm || (sex === 'female' && !hips)) return null;
+  const inches = (cm: number) => Math.log10(cm / 2.54);
+  const fat = sex === 'male'
+    ? 86.01 * inches(waist - neck) - 70.041 * inches(heightCm) + 36.76
+    : 163.205 * inches(waist + hips! - neck) - 97.684 * inches(heightCm) - 78.387;
+  return fat >= 2 && fat <= 70 ? fat : null;
 }
