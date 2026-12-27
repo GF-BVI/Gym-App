@@ -45,8 +45,10 @@ let last = 0;
 
 /** The way on foot between two places. The service allows one question a second. Returns null when it has no answer. */
 export async function walkWay(from: Place, to: Place): Promise<Place[] | null> {
-  await wait(Math.max(0, last + 1100 - Date.now()));
-  last = Date.now();
+  // Each question takes the next free second, also when several wait.
+  const turn = Math.max(Date.now(), last + 1100);
+  last = turn;
+  await wait(turn - Date.now());
   try {
     const at = (p: Place) => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
     const r = await fetch(`${PATHS}${at(from)};${at(to)}?overview=full&geometries=geojson`, { signal: AbortSignal.timeout(12000) });

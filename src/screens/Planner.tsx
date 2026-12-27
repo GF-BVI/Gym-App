@@ -12,6 +12,8 @@ import { Cite } from '../ui/Scale';
 import { RunScreen, runsOf, usualPace } from './Run';
 
 const FIX_MAP = 'https://www.openstreetmap.org/fixthemap';
+/** Closer than this, a tap lands on the right street. */
+const STREET = 13;
 const PREVIEW = import.meta.env.MODE === 'preview';
 
 function Services({ onReady }: { onReady: () => void }) {
@@ -37,8 +39,8 @@ export function PlannerScreen() {
   const [ready, setReady] = useState(settings.map && (settings.paths || settings.heights));
   return (
     <>
-      <Band tone="run" title="Plan my run" back="#run"><p>{ready ? 'Tap the map where you want to start, then tap along the way.' : 'Draw a route, see its distance and climb, and save it as a GPX file for your watch.'}</p></Band>
-      <main className="tone-run">{ready ? <Planner onServices={() => setReady(false)} /> : <Services onReady={() => setReady(true)} />}</main>
+      <Band tone="run" title="Plan my run" back="#run"><p>{ready && !PREVIEW ? 'Tap the map where you want to start, then tap along the way.' : 'Draw a route, see its distance and climb, and save it as a GPX file for your watch.'}</p></Band>
+      <main className="tone-run">{PREVIEW ? <p className="note">The map can't load in this preview, which blocks outside map services. Draw your route in the installed app.</p> : ready ? <Planner onServices={() => setReady(false)} /> : <Services onReady={() => setReady(true)} />}</main>
     </>
   );
 }
@@ -48,7 +50,10 @@ function Planner({ onServices }: { onServices: () => void }) {
   const me = useProfile();
   const [start, setStart] = useState<Place | null>(null);
   const [legs, setLegs] = useState<Place[][]>([]);
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  /** Parts that still wait for their path. */
+  const [waiting, setWaiting] = useState(0);
+  const busy = saving || waiting > 0;
   const [note, setNote] = useState('');
   const [name, setName] = useState('');
   const box = useRef<HTMLDivElement>(null);
@@ -63,18 +68,19 @@ function Planner({ onServices }: { onServices: () => void }) {
   const lead = async (to: Place) => {
     const from = line.at(-1);
     if (!from) return setStart(to);
-    if (busy || metresOf([from, to]) < 3) return;
+    if (metresOf([from, to]) < 3) return;
     setNote('');
-    let way: Place[] | null = null;
-    if (s.settings.paths) {
-      setBusy(true);
-      way = await walkWay(from, to);
-      setBusy(false);
-      if (!way) setNote('No path found there, or no connection. That part is a straight line.');
-    }
-    const leg = way ?? [from, to];
+    // A straight line shows at once, and the path takes its place when it is known.
+    const leg = [from, to];
+    const first = !legs.length;
+    setLegs((l) => [...l, leg]);
+    if (!s.settings.paths) return;
+    setWaiting((n) => n + 1);
+    const way = await walkWay(from, to);
+    setWaiting((n) => n - 1);
+    if (!way) return setNote('No path found for one part, or no connection. That part stays a straight line.');
     // The first part begins where the path does. Later parts join on to the line.
-    setLegs([...legs, legs.length && way ? [from, ...way] : leg]);
+    setLegs((l) => l.map((x) => (x === leg ? (first ? way : [from, ...way]) : x)));
   };
   add.current = (p) => void lead(p);
 
@@ -84,13 +90,18 @@ function Planner({ onServices }: { onServices: () => void }) {
       if (gone || !box.current) return;
       const m = L.map(box.current);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' })
-        .on('tileerror', () => setNote("Some of the map didn't load. It needs an internet connection.")).addTo(m);
+        .on('tileerror', () => setNote("Some of the map didn't load. Check your internet connection, then move the map a little to try again.")).addTo(m);
       const known = s.runs.filter((r) => r.profileId === me.id && r.route).sort((a, b) => b.at.localeCompare(a.at))[0]?.route ?? s.routes.at(-1)?.route;
       const first = known ? unpackRoute(known)[0]?.[0] : undefined;
       m.setView(first ? [first.lat, first.lon] : [20, 10], first ? 15 : 2);
-      m.on('click', (e) => add.current({ lat: e.latlng.lat, lon: e.latlng.wrap().lng }));
+      m.on('click', (e) => {
+        if (m.getZoom() >= STREET) return add.current({ lat: e.latlng.lat, lon: e.latlng.wrap().lng });
+        m.setView(e.latlng, Math.min(STREET + 2, m.getZoom() + 4));
+        setNote('Zoomed in, so that your points land on the right street. Tap again when you see your street.');
+      });
       map.current = { L, map: m, layer: L.layerGroup().addTo(m) };
       setOpen(true);
+      if (!first) find();
     });
     return () => { gone = true; map.current?.map.remove(); map.current = null; };
   }, []);
@@ -110,10 +121,12 @@ function Planner({ onServices }: { onServices: () => void }) {
   }, [legs, start, open]);
 
   const find = () => {
+    const lost = 'Your position is not available. Tap the map near your home to zoom in.';
+    if (!navigator.geolocation) return setNote(lost);
     setNote('Finding you.');
-    navigator.geolocation?.getCurrentPosition(
+    navigator.geolocation.getCurrentPosition(
       ({ coords }) => { setNote(''); map.current?.map.setView([coords.latitude, coords.longitude], 16); },
-      () => setNote('Your position is not available. Move the map by hand.'), { enableHighAccuracy: true, timeout: 15000 });
+      () => setNote(lost), { enableHighAccuracy: true, timeout: 15000 });
   };
   const save = async () => {
     setBusy(true);
@@ -129,9 +142,9 @@ function Planner({ onServices }: { onServices: () => void }) {
     <>
       <div className="planbar"><span><b>{(metres / 1000).toFixed(2)}</b> km</span><span>{usual && metres > 200 ? `about ${fmtTime((metres / 1000) * usual)} at your usual pace` : ''}</span></div>
       <div className="mapwrap"><div ref={box} className="map tall" role="application" aria-label="Map. Tap to add points to your route." /><button className="find" onClick={find}>Find me</button></div>
-      <p className="small" role="status">{busy ? 'Working on it.' : note || (!start ? 'Tap the map to set your start.' : !legs.length ? 'Now tap the next point.' : 'Keep tapping, or finish the route.')}</p>
+      <p className="small" role="status">{saving ? 'Working on it.' : waiting ? 'Finding the path. You can keep tapping.' : note || (!start ? 'Tap the map to set your start.' : !legs.length ? 'Now tap the next point.' : 'Keep tapping, or finish the route.')}</p>
       <div className="actions">
-        <button disabled={busy || !start} onClick={() => { if (legs.length) setLegs(legs.slice(0, -1)); else setStart(null); }}>Undo</button>
+        <button disabled={saving || !start} onClick={() => { if (legs.length) setLegs(legs.slice(0, -1)); else setStart(null); }}>Undo</button>
         <button disabled={busy || !legs.length} onClick={() => void lead(line[0])}>Loop to start</button>
         <button disabled={busy || !legs.length} onClick={() => setLegs([...legs, [...line].reverse()])}>Same way back</button>
         <ConfirmButton ask="Tap again to clear" onConfirm={() => { setLegs([]); setStart(null); setNote(''); }}>Clear</ConfirmButton>
