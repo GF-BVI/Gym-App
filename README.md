@@ -5,6 +5,8 @@ An installable web app for strength, running and cycling training. Built for And
 - **Strength:** builds a program from your goal and equipment, logs sets, and adjusts weights and reps from what you log.
 - **Library:** 88 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
 - **Running:** three kinds of runs (long runs, sprints and hills, laps and field), guided plans to a first 5 km and 10 km, and distance, pace, map and elevation from the phone's GPS while the app is open.
+- **My hills:** saved slopes with length, climb and gradient, for timed hill sprints of 30 to 400 m.
+- **Field runs:** rugby field lines and figure eights, and eight cone drills on tennis or padel court sizes, each with a drawing.
 - **Running coach:** a 12-minute test, a level on our own ten-step scale, target paces and four-week plans.
 - **Plan my run:** draw a route on a map, see distance and climb, and save it as a GPX file.
 - **From my watch:** reads Samsung Health screenshots and GPX files on the phone. Shows up in Android's share menu.

@@ -10,6 +10,8 @@ import type { MeasureId } from './logic/types';
 import { CoachScreen, RunTest } from './screens/Coach';
 import { PlannerScreen, RouteDetail } from './screens/Planner';
 import { FitTimer, FreeRun, RunDetail, RunScreen, RunTimer } from './screens/Run';
+import { FieldCones, FieldEight, FieldLines, FieldTimer } from './screens/Field';
+import { HillDetail, HillsScreen, HillTimer } from './screens/Hills';
 import { ShotScreen } from './screens/Shot';
 import { planById } from './data/running';
 import { Equipment, Profiles, Welcome } from './screens/Setup';
@@ -20,7 +22,7 @@ import type { Sport } from './logic/types';
 import { Today } from './screens/Today';
 
 const TABS = [['today', 'Today'], ['strength', 'Strength'], ['run', 'Run'], ['ride', 'Ride'], ['body', 'Body'], ['progress', 'Progress']] as const;
-const parent = (r: string) => (/^(library|exercise|edit|workout)/.test(r) ? 'strength' : /^(equipment|profiles|goals|matches)/.test(r) ? 'today' : r.startsWith('body') ? 'body' : r === 'tests' ? 'progress' : /^(run|zones|coach|plan|route|shot)/.test(r) ? 'run' : r);
+const parent = (r: string) => (/^(library|exercise|edit|workout)/.test(r) ? 'strength' : /^(equipment|profiles|goals|matches)/.test(r) ? 'today' : r.startsWith('body') ? 'body' : r === 'tests' ? 'progress' : /^(run|zones|coach|plan|route|shot|hill|field)/.test(r) ? 'run' : r);
 const route = () => location.hash.slice(1) || 'today';
 
 function Screen({ r }: { r: string }) {
@@ -30,6 +32,9 @@ function Screen({ r }: { r: string }) {
   if (r.startsWith('timer-run-')) return <RunTimer key={r} id={r.slice(10)} />;
   if (r.startsWith('timer-ride-')) return <RideTimer key={r} id={r.slice(11)} />;
   if (r.startsWith('timer-fit-')) return <FitTimer key={r} id={r.slice(10)} />;
+  if (r.startsWith('timer-hill-')) return <HillTimer key={r} code={r.slice(11)} />;
+  if (r.startsWith('timer-field-')) return <FieldTimer key={r} code={r.slice(12)} />;
+  if (r.startsWith('hill-')) return <HillDetail key={r} id={r.slice(5)} />;
   if (r.startsWith('timer-warm-') && r.slice(11) in WARMUPS) return <WarmUp key={r} sport={r.slice(11) as Sport} />;
   if (r === 'timer-free') return <FreeRun key={r} />;
   if (r.startsWith('route-')) return <RouteDetail key={r} id={r.slice(6)} />;
@@ -43,6 +48,10 @@ function Screen({ r }: { r: string }) {
     case 'run': return <RunScreen />;
     case 'coach': return <CoachScreen />;
     case 'plan': return <PlannerScreen />;
+    case 'field-lines': return <FieldLines />;
+    case 'field-eight': return <FieldEight />;
+    case 'field-cones': return <FieldCones />;
+    case 'hills': return <HillsScreen />;
     case 'shot': return <ShotScreen />;
     case 'ride': return <RideScreen />;
     case 'progress': return <Progress />;

@@ -1,20 +1,23 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { SOURCES } from '../data/benchmarks';
+import type { FitSession } from '../data/fitness';
 import { planById, planFor, RUN_PLANS, totalSecs, type RunSession, type Step } from '../data/running';
 import { ZONES } from '../data/zones';
-import { fitFor, nextFit, nextRun, weekStart } from '../logic/coach';
+import { fitFor, longPaceFor, nextFit, nextRun, weekStart } from '../logic/coach';
 import { currentFor } from '../logic/goals';
 import { heartRange } from '../logic/heart';
 import { dateKey, sportsOf } from '../logic/planner';
-import { feedback, paceRange, readCoachId, runLevel } from '../logic/runcoach';
+import { feedback, LONG_SLOWEST, paceRange, readCoachId, runLevel } from '../logic/runcoach';
 import { RUN_TYPES, sessionType, typeName, typeOf } from '../logic/runtype';
-import { update, useProfile, useStore } from '../logic/store';
+import { getState, update, useProfile, useStore } from '../logic/store';
 import { fromTrack, unpackRoute, type Track } from '../logic/track';
 import { uid } from '../logic/trainer';
 import type { Run, RunType, State } from '../logic/types';
 import { Band, Choice, ConfirmButton, EffortField, fmtDate, fmtTime, NumField } from '../ui/kit';
 import { Live } from '../ui/Live';
 import { elapsedOf, Player, restoreClock, storeClock, useAwake, type Clock } from '../ui/Player';
+import { FieldCards } from './Field';
+import { HillRow } from './Hills';
 import { RouteShape, RouteView } from '../ui/Route';
 import { Cite } from '../ui/Scale';
 import { useTrack } from '../ui/useTrack';
@@ -140,16 +143,23 @@ export function RunScreen() {
   const far = ofKind.filter((r) => r.km);
   const best: Record<RunType, [string, Run | undefined, (r: Run) => string]> = {
     long: ['Longest', [...far].sort((a, b) => b.km! - a.km!)[0], (r) => `${r.km} km`],
-    sprint: ['Most climbing', far.filter((r) => r.climb).sort((a, b) => b.climb! - a.climb!)[0], (r) => `${r.climb} m`],
+    sprint: ['Most climbing', ofKind.filter((r) => r.climb).sort((a, b) => b.climb! - a.climb!)[0], (r) => `${r.climb} m`],
     lap: ['Fastest average, 1 km or more', far.filter((r) => r.km! >= 1).sort((a, b) => a.secs / a.km! - b.secs / b.km!)[0], (r) => pace(r.secs, r.km)],
   };
   const [bestName, bestRun, bestWords] = best[kind];
   const planKind = plan?.sessions.find((x) => !done.has(x.id) && sessionType(x) === kind);
   const kindFits = fits.filter((f) => f.type === kind);
+  const long = longPaceFor(s, me.id);
   const coachRun = plan && readCoachId(plan.id);
   const test = s.tests.filter((t) => t.profileId === me.id && t.kind === 'run12').sort((a, b) => b.at.localeCompare(a.at))[0];
   const routes = s.routes.filter((r) => r.profileId === me.id).sort((a, b) => b.at.localeCompare(a.at));
   const card = (x: RunSession) => <a key={x.id} href={`#timer-run-${x.id}`} className={done.has(x.id) ? 'done' : x.id === next?.id ? 'next' : undefined}>{x.title}{done.has(x.id) && <em>Done</em>}</a>;
+  const fitCard = (f: FitSession) => (
+    <a key={f.id} className="fit" href={`#timer-fit-${f.id}`}>
+      <b>{f.name}</b><span>{Math.round(totalSecs(f.steps) / 60)} min</span>
+      <small>{f.purpose} {f.place}.{f.id === upcoming.id ? ' Suggested next.' : ''}</small>
+    </a>
+  );
   const weekCards = (w: number) => <div key={w}><span>Week {w}</span>{plan!.sessions.filter((x) => x.week === w).map(card)}</div>;
   return (
     <>
@@ -175,13 +185,18 @@ export function RunScreen() {
           <h2>{typeName(kind)}</h2>
           <p>{RUN_TYPES.find(([k]) => k === kind)![2]}</p>
           <p><b>{kindWeek.length} this week</b>{kindWeek.some((r) => r.km) ? `, ${oneDp(kindWeek.reduce((n, r) => n + (r.km ?? 0), 0))} km` : ''}{bestRun && <>. {bestName}: <a href={`#run-${bestRun.id}`}>{bestWords(bestRun)}</a></>}</p>
+          {kind === 'long' && <p className="note"><b>Your long run pace: {paceRange(long.pace)}.</b> {long.from === null ? 'Take the coach test and the app works out the faster end for you.' : <>{long.pace[1] > LONG_SLOWEST ? 'Your easy pace is still slower than 8:00, and long runs should stay easy. This range moves up as you get faster.' : 'The faster end keeps the run easy.'} Calculated from {long.from === 'test' ? 'your 12-minute test' : 'your best 5 km'} with our own rule.</>} Slow down or walk if you can't talk.</p>}
           {planKind && <a className="fit" href={`#timer-run-${planKind.id}`}><b>{planKind.title}</b><span>{Math.round(totalSecs(planKind.steps) / 60)} min</span><small>From {plan!.name}, week {planKind.week}.{planKind.id === next?.id ? ' Next in your plan.' : ''}</small></a>}
-          {kindFits.map((f) => (
-            <a key={f.id} className="fit" href={`#timer-fit-${f.id}`}>
-              <b>{f.name}</b><span>{Math.round(totalSecs(f.steps) / 60)} min</span>
-              <small>{f.purpose} {f.place}.{f.id === upcoming.id ? ' Suggested next.' : ''}</small>
-            </a>
-          ))}
+          {kind === 'sprint' && <h3>Sprints</h3>}
+          {kind === 'sprint' && me.level === 1 && <p className="small">New to running? Start with the 30 m sprints or a gentle hill, once a week, well below your top speed.</p>}
+          {kind === 'lap' && <><h3>Field runs</h3><FieldCards /><h3>Laps</h3></>}
+          {kindFits.filter((f) => !f.hill).map(fitCard)}
+          {kind === 'sprint' && <>
+            <h3>Hill runs</h3>
+            {s.hills.map((h) => <HillRow key={h.id} h={h} />)}
+            <a className="fit" href="#hills"><b>My hills</b><span>{s.hills.length || 'Add one'}</span><small>Save a slope you run on, with its length and climb.</small></a>
+            {kindFits.filter((f) => f.hill).map(fitCard)}
+          </>}
           {kind === 'lap' && <a className="fit" href="#coach"><b>12-minute test</b><span>26 min</span><small>Sets your level and paces with the running coach.</small></a>}
           <p className="small gap">{kind === 'long' ? 'Keep most of your running easy.' : 'Do one or two hard sessions a week, two days apart.'} <a href="#zones">How the zones work</a>{kind === 'sprint' && <>. In one study of 20 trained runners, six weeks of uphill intervals improved 5 km time by about 2%. Source: <Cite s={SOURCES.hills} /></>}</p>
         </section>
@@ -224,21 +239,26 @@ export function RunScreen() {
 }
 
 /** Player with distance, pace and route. Hands over the seconds and the track. */
-export function GuidedRun({ id, steps, target, onStep, onDone }: { id: string; steps: Step[]; target?: (s: Step) => ReactNode; onStep?: (i: number, secs: number, track: Track) => void; onDone: (secs: number, track: Track) => void }) {
+export function GuidedRun({ id, steps, target, noGps, onStep, onDone }: { id: string; /** For sessions GPS can't measure. */ noGps?: boolean; steps: Step[]; target?: (s: Step) => ReactNode; onStep?: (i: number, secs: number, track: Track) => void; onDone: (secs: number, track: Track) => void }) {
   const { settings } = useStore();
-  const { track, gps, onRun, clear } = useTrack(id, settings.gps);
+  const measure = settings.gps && !noGps;
+  const { track, gps, onRun, clear } = useTrack(id, measure);
   return <Player tone="run" id={id} steps={steps} exit="#run" onRun={onRun} onStep={(i, secs) => onStep?.(i, secs, track)}
     target={(st) => <>{st.pace && <p className="target"><b>{paceRange(st.pace).replace(' per km', '')}</b><small>minutes per km</small></p>}{target?.(st)}</>}
-    live={settings.gps ? (st, running, voice) => <Live track={track} gps={gps} running={running} voice={voice} target={st?.pace} /> : undefined}
+    live={measure ? (st, running, voice) => <Live track={track} gps={gps} running={running} voice={voice} target={st?.pace} /> : undefined}
     onDone={(secs) => { onDone(secs, track); clear(); }} />;
 }
 
+/** Long runs get the person's long run pace. Run and walk sessions, quicker runs and the big day at the end of a plan don't. */
+const longSteps = (steps: Step[], range: [number, number]) => steps.map((x) => (x.kind === 'work' && !x.pace ? { ...x, pace: range } : x));
+
 export function RunTimer({ id }: { id: string }) {
   const me = useProfile();
+  const [range] = useState(() => longPaceFor(getState(), me.id).pace);
   const session = planById(id.split('-')[0])?.sessions.find((x) => x.id === id);
   const [end, setEnd] = useState<{ secs: number; track: Track } | null>(null);
   if (!session) return <RunScreen />;
-  if (!end) return <GuidedRun id={`${me.id}-${id}`} steps={session.steps} onDone={(secs, track) => setEnd({ secs, track })} />;
+  if (!end) return <GuidedRun id={`${me.id}-${id}`} steps={sessionType(session) === 'long' && !id.startsWith('5k-') && !/^(Run|Steady) /.test(session.title) ? longSteps(session.steps, range) : session.steps} onDone={(secs, track) => setEnd({ secs, track })} />;
   return (
     <>
       <Band tone="run" title="Well run"><p>{session.title}, {fmtTime(end.secs)} including walks.</p></Band>
@@ -255,13 +275,14 @@ export function FitTimer({ id }: { id: string }) {
   const me = useProfile();
   // Fixed at the start, so that lap times don't change halfway.
   const [fit] = useState(() => fitFor(s, me.id).find((f) => f.id === id));
+  const [longRange] = useState(() => longPaceFor(s, me.id).pace);
   const [end, setEnd] = useState<{ secs: number; track: Track } | null>(null);
   if (!fit) return <RunScreen />;
   const range = fit.zone && heartRange(me, fit.zone);
   const target = (st: Step) => st.kind === 'work' && fit.zone
     ? <p className="target">{range && <b>{range[0]} to {range[1]} bpm</b>}<small>{ZONES[fit.zone].feel}</small></p>
     : <p className="target"><small>{fit.note ?? 'Keep it easy and relaxed.'}</small></p>;
-  if (!end) return <GuidedRun id={`${me.id}-fit-${id}`} steps={fit.steps} target={target} onDone={(secs, track) => setEnd({ secs, track })} />;
+  if (!end) return <GuidedRun id={`${me.id}-fit-${id}`} steps={fit.type === 'long' ? longSteps(fit.steps, longRange) : fit.steps} target={target} onDone={(secs, track) => setEnd({ secs, track })} />;
   return (
     <>
       <Band tone="run" title="Well run"><p>{fit.name}, {fmtTime(end.secs)} in total.</p></Band>
@@ -328,7 +349,7 @@ export function RunDetail({ id }: { id: string }) {
   const facts: [string, string][] = [
     ['Kind', typeName(typeOf(r))],
     ['Time', fmtTime(r.secs)], ...(r.km ? [['Average pace', `${fmtTime(r.secs / r.km)} /km`] as [string, string]] : []), ...(r.climb !== undefined ? [['Climbed', `${r.climb} m`] as [string, string]] : []), ...(r.cadence ? [['Cadence', `${r.cadence} steps a minute`] as [string, string]] : []),
-    ...(r.hr ? [['Average heart rate', `${r.hr} bpm`] as [string, string]] : []), ...(r.peakHr ? [['Max heart rate', `${r.peakHr} bpm`] as [string, string]] : []), ...(r.effort !== undefined ? [['Effort', `${r.effort} of 10`] as [string, string]] : []),
+    ...(r.hill ? [['Hill', r.hill.name], ['Sprints', `${r.hill.reps} x ${r.hill.metres} m, ${(r.hill.slope * 100).toFixed(1)}% slope`]] as [string, string][] : []), ...(r.hr ? [['Average heart rate', `${r.hr} bpm`] as [string, string]] : []), ...(r.peakHr ? [['Max heart rate', `${r.peakHr} bpm`] as [string, string]] : []), ...(r.effort !== undefined ? [['Effort', `${r.effort} of 10`] as [string, string]] : []),
   ];
   return (
     <>
@@ -338,6 +359,8 @@ export function RunDetail({ id }: { id: string }) {
           <>
             <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
             {says && <p className="note"><b>Your coach says:</b> {says}</p>}
+            {r.field && <p><b>Session:</b> {r.field}.</p>}
+            {r.hill && <p className="small">Climb calculated from your sprints and the slope you saved for this hill.</p>}
             {r.gap ? <p className="note">The phone had no GPS for {fmtTime(r.gap)} of this run, so that part is a straight line and the distance may be short.</p> : null}
             {r.route && <RouteView route={r.route} />}
             {r.laps && (

@@ -252,6 +252,7 @@ summary { cursor: pointer; min-height: 44px; padding-block: 10px; }
 .tone-body, .tone-court { --series: light-dark(#14724a, #3fae7c); }
 
 .fit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+.fit + h3 { margin-top: 24px; }
 .fit b { font-weight: 600; font-size: 17px; }
 .fit small { grid-column: 1 / -1; }
 .spaced-below { margin-bottom: 18px; }
@@ -341,3 +342,21 @@ td + td, th + td { padding-right: 0; }
 .kinds button[aria-pressed='true'] { background: var(--blue); color: #fff; }
 .kinds button:focus-visible { outline-offset: -4px; }
 p.row > b:last-child { white-space: nowrap; }
+
+.ground { display: block; width: 100%; max-width: 300px; margin: 0 auto 18px; }
+.g-turf { fill: #17603f; }
+.g-line { fill: none; stroke: #fff; stroke-opacity: 0.6; stroke-width: 1.5; }
+.g-dash { stroke-dasharray: 8 6; }
+.g-net { stroke: #fff; stroke-width: 4; }
+.g-path { fill: none; stroke: #f4bd12; stroke-width: 2.5; stroke-linejoin: round; }
+.g-cone { fill: #f4bd12; }
+.g-num { font: 700 14px var(--display); fill: #161618; text-anchor: middle; }
+.g-start { fill: none; stroke: #fff; stroke-width: 3; }
+.g-runner { fill: #fff; stroke: #161618; stroke-width: 2; }
+.g-text { font: 600 14px Barlow, system-ui, sans-serif; fill: #fff; text-anchor: middle; }
+.g-side { text-anchor: start; }
+.g-big { font-size: 20px; }
+.drill { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 14px; padding-block: 16px; border-bottom: 1px solid var(--line); }
+.drill .ground { margin: 0; align-self: start; }
+.drill p { margin: 6px 0 0; }
+.player-ground .ground { max-width: none; width: auto; max-height: 30vh; margin: 0 auto 8px; }

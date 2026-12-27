@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { SOURCES } from '../data/benchmarks';
 import { planById } from '../data/running';
 import { daysAgo } from '../logic/coach';
-import { COACH_GOALS, coachId, COACH_WEEKS, nextLevelAt, paceRange, paces, predict, readCoachId, runLevel, startLong, TEST_STEPS, vo2From12, type PaceId } from '../logic/runcoach';
+import { COACH_GOALS, coachId, COACH_WEEKS, LONG_SLOWEST, longPace, nextLevelAt, paceRange, paces, predict, readCoachId, runLevel, startLong, TEST_STEPS, vo2From12, type PaceId } from '../logic/runcoach';
 import { update, useProfile, useStore } from '../logic/store';
 import type { Track } from '../logic/track';
 import { uid } from '../logic/trainer';
@@ -75,7 +75,8 @@ export function CoachScreen() {
             )}
             <section>
               <h2>Your paces</h2>
-              {(Object.keys(PACE_WORDS) as PaceId[]).map((k) => <p className="row" key={k}><span>{PACE_WORDS[k][0]}<br /><small>{PACE_WORDS[k][1]}</small></span><b>{paceRange(p[k]).replace(' per km', '')}</b></p>)}
+              {longPace(p.easy)[1] > LONG_SLOWEST && <p className="note">Your easy pace is still slower than 8:00 per km. Keep it there, because long runs should be easy. It moves up as you get faster.</p>}
+              {(Object.keys(PACE_WORDS) as PaceId[]).map((k) => <p className="row" key={k}><span>{PACE_WORDS[k][0]}<br /><small>{PACE_WORDS[k][1]}</small></span><b>{paceRange(k === 'easy' ? longPace(p[k]) : p[k]).replace(' per km', '')}</b></p>)}
               <p className="small gap">Minutes per km. During coach runs the app shows your live pace and tells you when to ease off. The ranges are our own coaching rule, built on the test and the times below. <a href="#zones">Your heart rate zones</a></p>
             </section>
             <section>

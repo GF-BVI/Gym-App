@@ -7,16 +7,16 @@ import type { Focus, Measurement, OwnedEquipment, Profile, State } from './types
 const KEY = 'gym-app-v1';
 
 export const emptyState = (): State => ({
-  version: 1, profiles: [], activeId: '', settings: { gps: true, map: false, paths: false, heights: false },
+  version: 1, profiles: [], activeId: '', settings: { gps: true, map: false, paths: false, heights: false, field: { length: 100, width: 70 } },
   equipment: [{ id: 'bike', name: 'Reebok GSB One spinning bike', unlocks: ['spinbike'] },
     { id: 'homegym', name: KNOWN_GYMS[0].name, unlocks: KNOWN_GYMS[0].unlocks, stackKg: KNOWN_GYMS[0].stackKg }],
   weights: emptyWeights(),
   measurements: [], goals: [], courts: [], checks: [], tests: [], matches: [],
   jumps: { barbell: 2.5, dumbbell: 2, kettlebell: 4, machine: 5 },
-  programs: {}, drafts: {}, sessions: [], oneRms: [], runPlans: {}, runs: [], routes: [], rides: [], ftps: [], levels: [],
+  programs: {}, drafts: {}, sessions: [], oneRms: [], runPlans: {}, runs: [], routes: [], hills: [], rides: [], ftps: [], levels: [],
 });
 
-const LISTS = ['profiles', 'equipment', 'measurements', 'goals', 'courts', 'checks', 'tests', 'matches', 'sessions', 'oneRms', 'runs', 'routes', 'rides', 'ftps', 'levels'] as const;
+const LISTS = ['profiles', 'equipment', 'measurements', 'goals', 'courts', 'checks', 'tests', 'matches', 'sessions', 'oneRms', 'runs', 'routes', 'hills', 'rides', 'ftps', 'levels'] as const;
 const MAPS = ['programs', 'drafts', 'runPlans', 'jumps'] as const;
 
 /** Data saved by the first preview, before typed equipment, goals and measurements. */

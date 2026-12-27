@@ -21,6 +21,13 @@ export function paces(metres: number): Record<PaceId, [number, number]> {
   return { easy: [five * 1.2, five * 1.4], steady: [ten * 0.98, ten * 1.05], fast: [test * 0.97, test * 1.04] };
 }
 
+/** The person's own rule: long runs are easy, and 8:00 per km is the slowest target. */
+export const LONG_SLOWEST = 480;
+/** Long run pace. Someone whose easy pace is slower than the rule keeps their easy pace, because a long run has to be easy. */
+export function longPace(easy: [number, number]): [number, number] {
+  return easy[0] > LONG_SLOWEST - 20 ? easy : [easy[0], Math.min(easy[1], LONG_SLOWEST)];
+}
+
 export const COACH_GOALS: [number, string][] = [[5, '5 km'], [10, '10 km'], [21, 'Half marathon']];
 export const COACH_WEEKS = 4;
 
@@ -57,8 +64,9 @@ export function coachPlan(id: string): RunPlan | undefined {
   const p = paces(c.metres);
   const warm: Step[] = [{ label: 'Warm-up walk', secs: 3 * M, kind: 'easy' }, { label: 'Easy jog', secs: 6 * M, kind: 'easy', pace: p.easy }];
   const cool: Step = { label: 'Cool-down walk', secs: 4 * M, kind: 'easy' };
-  const mid = (p.easy[0] + p.easy[1]) / 2;
-  const easy = (km: number, label: string): Step[] => [{ label: 'Warm-up walk', secs: 3 * M, kind: 'easy' }, { label, secs: Math.round((km * mid) / 30) * 30, kind: 'work', pace: p.easy }, cool];
+  const far = longPace(p.easy);
+  const mid = (far[0] + far[1]) / 2;
+  const easy = (km: number, label: string): Step[] => [{ label: 'Warm-up walk', secs: 3 * M, kind: 'easy' }, { label, secs: Math.round((km * mid) / 30) * 30, kind: 'work', pace: far }, cool];
   const reps = (n: number, label: string, secs: number, rest: number, pace: [number, number]): Step[] => [...warm, ...Array.from({ length: n }, (_, i): Step[] => [
     { label: `${label}, ${i + 1} of ${n}`, secs, kind: 'work', pace }, ...(i < n - 1 ? [{ label: 'Easy jog or walk', secs: rest, kind: 'rest' as const }] : []),
   ]).flat(), cool];
@@ -94,7 +102,7 @@ export function coachPlan(id: string): RunPlan | undefined {
 }
 
 const pace = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
-export const paceRange = ([a, b]: [number, number]) => `${pace(a)} to ${pace(b)} per km`;
+export const paceRange = ([a, b]: [number, number]) => (a ? `${pace(a)} to ${pace(b)} per km` : `${pace(b)} per km or faster`);
 
 /** Live hint for a target pace. Ten seconds of slack either way, because GPS pace wobbles. */
 export function paceHint(target: [number, number] | undefined, now: number | null): string | null {

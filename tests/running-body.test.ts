@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { coneSteps, COURTS, DRILLS, eightPath, eightSteps, lengthOf, lineSteps, lineTotal, linesOn } from '../src/data/field';
+import { fitSessions, hillSteps } from '../src/data/fitness';
 import { planById, totalSecs } from '../src/data/running';
 import { calcHistory, caliperFat, fatSource, weeklyPace } from '../src/logic/body';
-import { nextRun } from '../src/logic/coach';
+import { longPaceFor, nextRun } from '../src/logic/coach';
 import { cutEnd, fillIn, forWatch, heightOf, LOOP_GAP, metresOf, packPlan, pixelOf } from '../src/logic/planroute';
-import { coachId, coachPlan, feedback, nextLevelAt, paceHint, paces, predict, runLevel, startLong, vo2From12 } from '../src/logic/runcoach';
+import { coachId, coachPlan, feedback, longPace, nextLevelAt, paceHint, paceRange, paces, predict, runLevel, startLong, vo2From12 } from '../src/logic/runcoach';
 import { mergeShots, readShot, shotDate, type Word } from '../src/logic/shot';
 import { typeOf } from '../src/logic/runtype';
 import { emptyState, parseState } from '../src/logic/store';
@@ -226,8 +228,65 @@ it('keeps everything saved by the version before this one', () => {
   });
   const now = parseState(JSON.stringify(before))!;
   expect(now.routes).toEqual([]);
-  expect(now.settings).toEqual({ gps: true, map: false, paths: false, heights: false });
+  expect(now.settings).toEqual({ gps: true, map: false, paths: false, heights: false, field: { length: 100, width: 70 } });
   expect(now.measurements).toEqual(before.measurements);
   expect(now.runs).toEqual(before.runs);
   expect(now.profiles).toEqual(before.profiles);
+});
+
+describe('sprints, hills and long run pace', () => {
+  it('sprints 30 to 400 m', () => {
+    const own = fitSessions().filter((f) => /^sprint-/.test(f.id));
+    expect(own.map((f) => f.id)).toEqual(['sprint-30', 'sprint-60', 'sprint-100', 'sprint-200', 'sprint-400']);
+    expect(own.every((f) => f.type === 'sprint' && f.steps.some((x) => x.kind === 'work'))).toBe(true);
+  });
+  it('gives a steeper hill more time and a longer one more rest', () => {
+    const work = (m: number, slope: number) => hillSteps(m, 4, slope).filter((x) => x.kind === 'work');
+    expect(work(100, 0.1)).toHaveLength(4);
+    expect(work(100, 0.1)[0].secs).toBeGreaterThan(work(100, 0.03)[0].secs);
+    const rest = (m: number) => hillSteps(m, 4, 0.05).find((x) => x.label === 'Walk back down')!.secs;
+    expect(rest(200)).toBeGreaterThan(rest(100));
+  });
+  it('never targets a long run slower than 8:00, unless that would stop it being easy', () => {
+    expect(longPace([400, 520])).toEqual([400, 480]);
+    expect(longPace([330, 385])).toEqual([330, 385]);
+    expect(longPace([500, 580])).toEqual([500, 580]);
+    expect(paceRange([0, 480])).toBe('8:00 per km or faster');
+    expect(longPaceFor(emptyState(), 'p')).toEqual({ pace: [0, 480], from: null });
+  });
+  it('reads backups from before hills, and keeps hills', () => {
+    const { hills: _, ...old } = emptyState();
+    expect(parseState(JSON.stringify(old))!.hills).toEqual([]);
+    const h = { id: 'h', name: 'Test hill', metres: 200, climb: 12 };
+    expect(parseState(JSON.stringify({ ...old, hills: [h] }))!.hills).toEqual([h]);
+    expect(typeOf({ hill: { name: 'Test hill', metres: 100, reps: 6, slope: 0.06 } })).toBe('sprint');
+  });
+});
+
+describe('field runs', () => {
+  it('sprints to every line of the field from one goal line', () => {
+    expect(linesOn(100).map(([, m]) => m)).toEqual([22, 40, 50, 60, 78, 100]);
+    expect(lineTotal(100)).toBe(350);
+    expect(linesOn(50).map(([, m]) => m)).toEqual([11, 20, 25, 30, 39, 50]);
+    const steps = lineSteps(2, 100);
+    expect(steps.filter((x) => x.kind === 'work')).toHaveLength(12);
+    expect(steps.filter((x) => x.label.startsWith('Walk back'))).toHaveLength(11);
+  });
+  it('measures a figure eight', () => {
+    expect(lengthOf(eightPath(100, 70))).toBeCloseTo(2 * Math.hypot(100, 70) + 140, 5);
+    expect(eightSteps(4, 100, 70, 1500).filter((x) => x.kind === 'work').map((x) => x.secs)).toEqual([115, 115, 115, 115]);
+  });
+  it('keeps every cone on the court, and rests three times the work', () => {
+    for (const d of DRILLS) for (const id of d.courts) {
+      const c = COURTS[id];
+      for (const [x, y] of [...d.cones(c), ...(d.path?.(c) ?? []), d.start(c)]) { expect(x >= 0 && x <= c.w).toBe(true); expect(y >= 0 && y <= c.d).toBe(true); }
+    }
+    const work = coneSteps(DRILLS.slice(0, 2), 4, 20).filter((x) => /Spider|shuttle/.test(x.label));
+    expect(work.map((x) => x.secs)).toEqual([20, 60, 20, 60, 20, 60, 20]);
+    expect(typeOf({ workoutId: 'field-cones' })).toBe('lap');
+  });
+  it('gives older records a field size', () => {
+    const { field: _, ...settings } = emptyState().settings;
+    expect(parseState(JSON.stringify({ ...emptyState(), settings: { ...settings, map: true } }))!.settings).toMatchObject({ map: true, field: { length: 100, width: 70 } });
+  });
 });

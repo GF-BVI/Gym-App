@@ -182,6 +182,7 @@ export function RouteDetail({ id }: { id: string }) {
           <p className="small">Menu names can differ a little between versions. The watch counts it as a hike. Add it here as a run from a screenshot. Source: <Cite s={SOURCES.samsungRoutes} /></p>
         </details>
         <RouteView route={r.route} planned />
+        {!!r.climb && r.km >= 0.03 && r.km <= 5 && <section><h2>Is this a hill you train on?</h2><p>If you drew it from bottom to top, save it for hill sprints: {Math.round(r.km * 1000)} m long, about {r.climb} m up.</p><button onClick={() => { const hill = uid(); update((x) => ({ hills: [...x.hills, { id: hill, name: r.name, metres: Math.round(r.km * 1000), climb: r.climb! }] })); location.hash = `#hill-${hill}`; }}>Use as a hill</button></section>}
         <ConfirmButton ask="Tap again to delete" onConfirm={() => { update((x) => ({ routes: x.routes.filter((o) => o.id !== id) })); location.hash = '#run'; }}>Delete route</ConfirmButton>
       </main>
     </>

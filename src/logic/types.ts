@@ -170,7 +170,13 @@ export interface Run { /** Chosen by the person. Without it the session decides,
   from?: 'phone' | 'file';
   /** Seconds the phone lost GPS during the run. */
   gap?: number;
+  /** Sprints on a saved hill, copied so that they outlive it. */
+  /** Field session, as planned. */
+  field?: string;
+  hill?: { name: string; metres: number; reps: number; slope: number };
 }
+/** A hill the person runs on, shared by everyone on this phone. */
+export interface Hill { id: string; name: string; metres: number; /** Metres climbed from bottom to top. */ climb: number }
 /** A route planned on the map. */
 export interface PlannedRoute { id: string; profileId: string; at: string; name: string; km: number; climb?: number; /** Packed route, see track.ts. */ route: string }
 export interface Ride { id: string; profileId: string; at: string; workoutId: string; secs: number; avgWatts?: number; peakWatts?: number; level?: number; rpm?: number; effort?: number; hr?: number }
@@ -182,7 +188,7 @@ export interface State {
   profiles: Profile[];
   activeId: string;
   /** Choices for this phone. Maps are off until the person turns them on, because map pictures come from another service. */
-  settings: { gps: boolean; map: boolean; /** Planned routes follow paths, worked out by an online service. */ paths: boolean; /** Planned routes get heights from online height maps. */ heights: boolean };
+  settings: { gps: boolean; map: boolean; /** Planned routes follow paths, worked out by an online service. */ paths: boolean; /** Planned routes get heights from online height maps. */ heights: boolean; /** The person's rugby field in metres. */ field: { length: number; width: number } };
   equipment: OwnedEquipment[];
   weights: Weights;
   measurements: Measurement[];
@@ -200,6 +206,7 @@ export interface State {
   runPlans: Record<string, string>;
   runs: Run[];
   routes: PlannedRoute[];
+  hills: Hill[];
   rides: Ride[];
   ftps: Ftp[];
   levels: LevelReading[];

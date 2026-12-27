@@ -8,6 +8,7 @@ import { ZONES, type ZoneId } from '../data/zones';
 import { bodyNow, currentFor, FOCUS, GOAL_KINDS, MEASURES, showGoal } from './goals';
 import { dateKey, daysAgo, dayPlan, localDay, sportsOf } from './planner';
 import { currentFtp } from './power';
+import { LONG_SLOWEST, longPace, paces } from './runcoach';
 import { bestSet, loadWords, tidy, workingMax } from './strength';
 import { nextDay, ownedSet } from './trainer';
 import type { Focus, MeasureId, Profile, State } from './types';
@@ -116,13 +117,21 @@ export function nextRide(state: State, profileId: string, now = new Date()): Wor
 
 export const fitFor = (state: State, profileId: string): FitSession[] => fitSessions(currentFor(state, profileId, 'five'));
 
+/** Long run pace from the running test, or else from the best 5 km. With neither, only the slowest pace is known. */
+export function longPaceFor(state: State, profileId: string): { pace: [number, number]; from: 'test' | 'five' | null } {
+  const test = state.tests.filter((t) => t.profileId === profileId && t.kind === 'run12').sort((a, b) => b.at.localeCompare(a.at))[0];
+  if (test) return { pace: longPace(paces(test.value).easy), from: 'test' };
+  const five = currentFor(state, profileId, 'five');
+  return five ? { pace: longPace([(five / 5) * 1.2, (five / 5) * 1.4]), from: 'five' } : { pace: [0, LONG_SLOWEST], from: null };
+}
+
 export function nextFit(state: State, profileId: string, now = new Date()): FitSession {
   const p = state.profiles.find((x) => x.id === profileId)!;
   const plan = dayPlan(state, profileId, now);
   const court = sportsOf(p).some((x) => x !== 'golf');
   const ready = p.level > 1 || (currentFor(state, profileId, 'distance') ?? 0) >= 5;
   const past = state.runs.filter((r) => r.profileId === profileId).sort((a, b) => b.at.localeCompare(a.at)).map((r) => r.workoutId);
-  return alternate(fitFor(state, profileId).filter((f) => !f.court || court), (f) => !!f.easy, past, !ready || !!plan.ease || plan.matchIn === 1 || lastWasHard(state, profileId));
+  return alternate(fitFor(state, profileId).filter((f) => !f.own && (!f.court || court)), (f) => !!f.easy, past, !ready || !!plan.ease || plan.matchIn === 1 || lastWasHard(state, profileId));
 }
 
 const wantsFit = (p: Profile) => p.focus.some((f: Focus) => f === 'running' || f === 'fitter' || f === 'tennis' || f === 'padel' || f === 'golf');
