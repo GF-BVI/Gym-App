@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { SOURCES } from '../data/benchmarks';
+import { Cite } from '../ui/Scale';
 import { planById, planFor, RUN_PLANS, totalSecs } from '../data/running';
 import { currentFor } from '../logic/goals';
 import { nextRun } from '../logic/coach';
@@ -65,7 +67,7 @@ export function RunScreen() {
           </section>
         )}
         {plans.filter((p) => p.id !== plan?.id).map((p) => (
-          <section key={p.id} className="plan"><h2>{p.name}</h2>{p.id === forGoal && <p><b>Your next step towards {goal!.target} km.</b></p>}<p>{p.intro} {p.weeks} weeks.</p><button className={(forGoal ? p.id === forGoal : !plan) ? 'primary' : undefined} onClick={() => { choose(p.id); scrollTo(0, 0); }}>{plan ? 'Switch to this plan' : 'Choose this plan'}</button></section>
+          <section key={p.id} className="plan"><h2>{p.name}</h2>{p.id === forGoal && <p><b>Your next step towards {goal!.target} km.</b></p>}<p>{p.intro} {p.weeks} weeks.</p>{p.id.startsWith('long') && <p className="small">No long run is more than 10% longer than your longest one before it. In a study of 5,200 runners, a single run more than 10% longer than the longest of the past 30 days was linked to more overuse injuries. Source: <Cite s={SOURCES.longRun} /></p>}<button className={(forGoal ? p.id === forGoal : !plan) ? 'primary' : undefined} onClick={() => { choose(p.id); scrollTo(0, 0); }}>{plan ? 'Switch to this plan' : 'Choose this plan'}</button></section>
         ))}
         {mine.length > 0 && <section><h2>Recent runs</h2>{mine.slice(0, 5).map((r) => <p className="row" key={r.id}><span>{r.km ? `${r.km} km in ` : ''}{fmtTime(r.secs)} <small>{pace(r.secs, r.km)}</small></span><small>{fmtDate(r.at)}</small></p>)}</section>}
         <section>

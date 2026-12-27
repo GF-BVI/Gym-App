@@ -110,13 +110,13 @@ export const RUN_PLANS: RunPlan[] = [
 
 const LONG_PACE = 7 * MIN;
 
-/** A plan beyond 10 km: the long run grows about 10% a week, with an easier week every fourth. */
+/** A plan beyond 10 km: each long run is at most 10% longer than the longest so far, with an easier week every fourth. */
 export function longPlan(goalKm: number): RunPlan {
   const goal = Math.round(goalKm);
   const longs: number[] = [];
   for (let km = 10; km < goal && longs.length < 40;) {
     if (longs.length % 4 === 3) longs.push(Math.round(km * 0.75));
-    else { longs.push(Math.round(km)); km *= 1.1; }
+    else { longs.push(km); km = Math.floor(km * 1.1 + 1e-9); }
   }
   longs.push(Math.round(goal * 0.5), goal); // ease off before the big one
   const id = `long${goal}`;

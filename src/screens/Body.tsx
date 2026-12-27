@@ -5,6 +5,7 @@ import { update, useProfile, useStore } from '../logic/store';
 import { tidy } from '../logic/strength';
 import { uid } from '../logic/trainer';
 import type { MeasureId } from '../logic/types';
+import { Cite } from '../ui/Scale';
 import { LineChart } from '../ui/LineChart';
 import { Band, ConfirmButton, fmtDate, NumField } from '../ui/kit';
 
@@ -19,7 +20,7 @@ export function BmiLine({ weight, height, age }: { weight?: number; height?: num
       {adult && (
         <>
           <div className="bmi-scale" aria-hidden="true"><i style={{ flexGrow: 3.5 }} /><i className="ok" style={{ flexGrow: 6.5 }} /><i style={{ flexGrow: 5 }} /><i style={{ flexGrow: 10 }} /><u style={{ left: `${at}%` }} /></div>
-          <p className="small">Healthy weight is 18.5 to 24.9. For people with an Asian, Middle Eastern, Black African or African-Caribbean background, overweight starts at 23 and obesity at 27.5. BMI can't tell muscle from fat. Source: <a href={SOURCES.nice.url} target="_blank" rel="noreferrer">{SOURCES.nice.name}</a></p>
+          <p className="small">Healthy weight is 18.5 to 24.9. For people with an Asian, Middle Eastern, Black African or African-Caribbean background, overweight starts at 23 and obesity at 27.5. BMI can't tell muscle from fat. Source: <Cite s={SOURCES.nice} /></p>
         </>
       )}
       {!adult && <p className="small">Adult BMI ranges don't apply under 18.</p>}
@@ -28,8 +29,9 @@ export function BmiLine({ weight, height, age }: { weight?: number; height?: num
 }
 
 /** The two checks that use a tape measure, because BMI can't tell muscle from fat. */
-function TapeLines({ tape, height, gender }: { tape: Tape; height: number; gender?: Gender }) {
+function TapeLines({ tape, weight, height, gender }: { tape: Tape; weight?: number; height: number; gender?: Gender }) {
   const ratio = tape.waist ? tape.waist / height : null;
+  const risk = ratio ? waistClass(ratio, bmi(weight, height)) : null;
   const sexes = gender === 'male' || gender === 'female' ? [gender] : (['male', 'female'] as const);
   const needed = (['waist', 'neck', ...(sexes.includes('female') ? ['hips' as const] : [])] as const).filter((m) => !tape[m]);
   const fats = sexes.map((sex) => ({ sex, fat: navyBodyFat(sex, tape, height) }));
@@ -38,8 +40,8 @@ function TapeLines({ tape, height, gender }: { tape: Tape; height: number; gende
     <>
       <section className="bmi">
         <h2>Waist to height</h2>
-        {ratio ? <p className="figure-line"><b>{ratio.toFixed(2)}</b> {waistClass(ratio).toLowerCase()}</p> : <p>Add your waist below to see this.</p>}
-        <p className="small">Aim to keep your waist under half your height. This applies to muscular people too. Source: <a href={SOURCES.nice.url} target="_blank" rel="noreferrer">{SOURCES.nice.name}</a></p>
+        {ratio ? <p className="figure-line"><b>{ratio.toFixed(2)}</b> {risk?.toLowerCase()}</p> : <p>Add your waist below to see this.</p>}
+        <p className="small">Aim to keep your waist under half your height. {ratio && !risk ? 'NICE gives risk levels for this ratio only when BMI is under 35, so none is shown for you.' : 'The risk levels are for adults with a BMI under 35, including muscular people.'} Source: <Cite s={SOURCES.nice} /></p>
       </section>
       <section className="bmi">
         <h2>Body fat estimate</h2>
@@ -48,7 +50,7 @@ function TapeLines({ tape, height, gender }: { tape: Tape; height: number; gende
           : fats.map(({ sex, fat }) => (
             <p key={sex} className="figure-line">{fat === null ? 'These measurements don\'t give a sensible result. Check them and measure again.' : <><b>{Math.round(fat)}%</b> {sexes.length > 1 ? `with the ${sex} formula` : 'by the US Navy tape method'}</>}</p>
           ))}
-        <p className="small">Use it to follow change, not as an exact figure. Against body scans, individual results often differed by 4 points or more, reading low for men and high for women on average. The method measures a man's waist at the navel and a woman's at the narrowest point, so your midway waist can shift the result a little. Source: <a href={SOURCES.tape.url} target="_blank" rel="noreferrer">{SOURCES.tape.name}</a></p>
+        <p className="small">Use it to follow change, not as an exact figure. In a US Marine Corps study, the tape read on average about 2.5 points lower than a body scan for men, and 1.3 to 2.3 points higher for women. Individual results varied around that, with a standard deviation of 3.7 to 4.8 points. The method measures a man's waist at the navel and a woman's at the narrowest point, so your midway waist can shift the result a little. Sources: <Cite s={SOURCES.navy} />, <Cite s={SOURCES.tape} /></p>
       </section>
     </>
   );
@@ -75,7 +77,7 @@ export function Body() {
       <main className="tone-body">
         {!me.heightCm && <p className="note"><a href="#profiles">Add your height</a> to see your BMI.</p>}
         <BmiLine weight={now.weight} height={me.heightCm} age={age} />
-        {me.heightCm && (age === undefined || age >= 18) && <TapeLines tape={now} height={me.heightCm} gender={me.gender} />}
+        {me.heightCm && (age === undefined || age >= 18) && <TapeLines tape={now} weight={now.weight} height={me.heightCm} gender={me.gender} />}
         {id && (
           <section>
             <h2>Your trend</h2>

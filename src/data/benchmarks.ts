@@ -1,4 +1,4 @@
-/** Published figures used to put a goal in context. Every number here comes from the source beside it. */
+/** Published figures used to put a goal in context. Every number comes from the source beside it, or is labelled as calculated from it. */
 export type Gender = 'male' | 'female' | 'other';
 export interface Person { age?: number; gender?: Gender; weightKg?: number }
 export interface Source { name: string; url: string }
@@ -19,6 +19,10 @@ const S = {
   golf: { name: 'USGA 2025 figures, reported by TheGrint', url: 'https://thegrint.com/range/post/golfers-handicap-distribution-average-golf-handicap' },
   who: { name: 'World Health Organization, physical activity', url: 'https://www.who.int/News-Room/Fact-Sheets/Detail/Physical-Activity' },
   nice: { name: 'NICE guideline NG246', url: 'https://www.nice.org.uk/guidance/NG246/chapter/Identifying-and-assessing-overweight-obesity-and-central-adiposity' },
+  navy: { name: 'US Navy formulas, LibreTexts', url: 'https://med.libretexts.org/Courses/Irvine_Valley_College/Physiology_Labs_at_Home/03:_Anthropometrics/3.02:_Part_B-_Circumference_Measures/3.2.04:_Part_B4-_The_U.S._Navy_body_fat_estimation_formula' },
+  power: { name: 'Garmin, cycling training zones', url: 'https://www.garmin.com/en-GB/blog/cycling-training-zones-guide/' },
+  oneRm: { name: 'Reynolds et al. 2006, Journal of Strength and Conditioning Research', url: 'https://www.unm.edu/~rrobergs/478RMStrengthPrediction.pdf' },
+  longRun: { name: 'Frandsen et al. 2025, British Journal of Sports Medicine', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110' },
   tape: { name: 'US Marine Corps study of tape and DXA scans (2022)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9008774/' },
 } satisfies Record<string, Source>;
 export const SOURCES = S;
@@ -79,9 +83,9 @@ export function compare(id: BenchmarkId, p: Person): Comparison {
     case 'pullup': {
       if (!adult(p)) return missingAge(p);
       const rows: Row[] = [];
-      if (both.includes('male')) rows.push({ label: 'Inactive male students, average', value: 3.7 }, { label: 'Male US Marines aged 21 to 25, average', value: 18 });
-      if (both.includes('female')) rows.push({ label: 'Female US Marine volunteers, average', value: 1.6 });
-      return { rows, note: 'No published average for healthy adults by age was found. These studied groups are the closest, so treat them as reference points.', sources: [...(both.includes('male') ? [S.inactive, S.marines] : []), ...(both.includes('female') ? [S.marineWomen] : [])] };
+      if (both.includes('male')) rows.push({ label: 'Inactive male students, calculated average', value: 3.7 }, { label: 'Male US Marines aged 21 to 25, average', value: 18 });
+      if (both.includes('female')) rows.push({ label: 'Female US Marine volunteers, calculated average', value: 1.6 });
+      return { rows, note: `No published average for healthy adults by age was found. These studied groups are the closest, so treat them as reference points.${both.includes('male') ? ' The student figure is our average of the three groups in the study, before training.' : ''}${both.includes('female') ? ' The figure for women is our average of three groups of volunteers, weighted by size. They were fitter than the average female Marine.' : ''}`, sources: [...(both.includes('male') ? [S.inactive, S.marines] : []), ...(both.includes('female') ? [S.marineWomen] : [])] };
     }
     case 'plank':
       if (!adult(p)) return missingAge(p);
@@ -109,24 +113,24 @@ export function compare(id: BenchmarkId, p: Person): Comparison {
     case 'five': {
       if (p.age === undefined) return need(AGE);
       const i = band(FIVE_FROM, p.age);
-      return { rows: both.map((g) => ({ label: `Average, ${word[g]} ${FIVE_NAME[i]}`, value: FIVE[g][i] })), note: 'Averages of people who finished 5 km events, so already regular or keen runners.', sources: [S.five] };
+      return { rows: both.map((g) => ({ label: `Average, ${word[g]} ${FIVE_NAME[i]}`, value: FIVE[g][i] })), note: 'Average 5 km times for 2018. The source does not describe who the runners were.', sources: [S.five] };
     }
     case 'ten': {
       if (p.age === undefined) return need(AGE);
       if (p.age < 16) return need(YOUNG);
       const i = band(TEN_FROM, p.age);
-      return { rows: both.map((g) => ({ label: `Average, ${word[g]} ${TEN_NAME[i]}`, value: TEN[g][i] })), note: 'Averages of recreational runners who finished 10 km events.', sources: [S.ten] };
+      return { rows: both.map((g) => ({ label: `Average, ${word[g]} ${TEN_NAME[i]}`, value: TEN[g][i] })), note: 'Averages from a 2019 analysis of recreational runners.', sources: [S.ten] };
     }
     case 'distance': {
       const i = p.age === undefined ? -1 : band(FIVE_FROM, p.age);
       const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-      const five = i < 0 ? '' : `On average, 5 km event finishers take ${both.map((g) => `${clock(FIVE[g][i])} (${word[g]} ${FIVE_NAME[i]})`).join(' and ')}. `;
+      const five = i < 0 ? '' : `The average 5 km time is ${both.map((g) => `${clock(FIVE[g][i])} (${word[g]} ${FIVE_NAME[i]})`).join(' and ')}. `;
       return { rows: [], note: `${five}No published average distance for healthy adults was found. For scale, about 31% of adults worldwide do less than the recommended 150 minutes of moderate activity a week. Running for 150 minutes a week puts you ahead of that group.`, sources: [...(five ? [S.five] : []), S.who] };
     }
     case 'court':
       return { rows: [], note: 'Adults are advised to do at least 150 minutes of moderate activity a week. About 31% worldwide do less. Two games of 75 minutes, or a round of golf on foot, would go a long way.', sources: [S.who] };
     case 'handicap':
-      return { rows: both.map((g) => ({ label: `Average, ${word[g]} in the US with a handicap`, value: g === 'male' ? 14 : 28.8 })), note: 'From about 3.68 million golfers who keep a handicap, so keener players than average. No figures by age are published.', sources: [S.golf] };
+      return { rows: both.map((g) => ({ label: `Average, ${word[g]} in the US with a handicap`, value: g === 'male' ? 14 : 28.8 })), note: 'From about 3.68 million golfers who keep a handicap, so golfers without one are not counted. No figures by age were found.', sources: [S.golf] };
     case 'ftp':
       if (!adult(p)) return missingAge(p);
       if (!p.weightKg) return need('Add your weight to compare this goal. The ratings use watts per kg.');
@@ -145,7 +149,9 @@ export function bmiClass(value: number) {
   return v < 18.5 ? 'Underweight' : v < 25 ? 'Healthy weight' : v < 30 ? 'Overweight' : v < 35 ? 'Obesity, class 1' : v < 40 ? 'Obesity, class 2' : 'Obesity, class 3';
 }
 
-export function waistClass(ratio: number) {
+/** NICE classes, given for adults with a BMI under 35. Null above that. */
+export function waistClass(ratio: number, bmiValue?: number | null) {
+  if (bmiValue && bmiValue >= 35) return null;
   const r = Math.round(ratio * 100) / 100;
   return r < 0.4 ? 'Below the healthy range' : r < 0.5 ? 'Healthy range' : r < 0.6 ? 'Increased health risk' : 'Further increased health risk';
 }

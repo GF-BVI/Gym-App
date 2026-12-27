@@ -1,4 +1,6 @@
-import type { Comparison } from '../data/benchmarks';
+import type { Comparison, Source } from '../data/benchmarks';
+
+export const Cite = ({ s }: { s: Source }) => <a href={s.url} target="_blank" rel="noreferrer">{s.name}</a>;
 
 /** Bars on one shared scale: the person, their goal, and published figures. */
 export function Compare({ now, target, comparison, show, lower }: {
@@ -19,7 +21,7 @@ export function Compare({ now, target, comparison, show, lower }: {
         </div>
       ))}
       <p className="small">{lower && comparison.rows.length > 0 ? 'Shorter bars are better. ' : ''}{comparison.note}</p>
-      {comparison.sources.length > 0 && <p className="small">Source: {comparison.sources.map((s, i) => <span key={s.url}>{i > 0 && ', '}<a href={s.url} target="_blank" rel="noreferrer">{s.name}</a></span>)}</p>}
+      {comparison.sources.length > 0 && <p className="small">Source: {comparison.sources.map((s, i) => <span key={s.url}>{i > 0 && ', '}<Cite s={s} /></span>)}</p>}
     </div>
   );
 }

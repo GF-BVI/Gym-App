@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMATIONS, type Anim } from '../src/data/animations';
 import { canDo, EXERCISES, exerciseById } from '../src/data/exercises';
-import { bmi, bmiClass, compare, navyBodyFat } from '../src/data/benchmarks';
+import { bmi, bmiClass, compare, navyBodyFat, waistClass } from '../src/data/benchmarks';
 import { EQUIPMENT } from '../src/data/equipment';
 import { knownGym, recognise } from '../src/logic/equipment';
 import { currentFor, goalsFor, progress } from '../src/logic/goals';
@@ -224,6 +224,24 @@ describe('older saved data', () => {
     expect(s.measurements[0].values.weight).toBe(82.5);
     expect(s.sessions).toHaveLength(1);
     expect(parseState(JSON.stringify(s))).toEqual(s);
+  });
+});
+
+describe('waist to height', () => {
+  it('gives a class only for a BMI under 35', () => {
+    expect(waistClass(0.55, 34.9)).toBe('Increased health risk');
+    expect(waistClass(0.55, null)).toBe('Increased health risk');
+    expect(waistClass(0.55, 35)).toBeNull();
+  });
+});
+
+describe('long run plans', () => {
+  it('never adds more than 10% to the longest run of the past four weeks', () => {
+    for (let goal = 11; goal <= 60; goal++) {
+      const longs = planById(`long${goal}`)!.sessions.filter((s) => s.day === 3).map((s) => Number(/(\d+) km/.exec(s.title)![1]));
+      expect(longs[longs.length - 1]).toBe(goal);
+      longs.forEach((km, i) => i && expect(km).toBeLessThanOrEqual(Math.max(...longs.slice(Math.max(0, i - 4), i)) * 1.1 + 1e-9));
+    }
   });
 });
 

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { SOURCES } from '../data/benchmarks';
+import { Cite } from '../ui/Scale';
 import { equipmentName, type EquipId } from '../data/equipment';
 import { canDo, CATEGORY_NAMES, exerciseById, EXERCISES, type Category, type Exercise } from '../data/exercises';
 import { update, useProfile, useStore } from '../logic/store';
@@ -108,7 +110,7 @@ export function ExerciseDetail({ id }: { id: string }) {
             </form>
             {note && <p className="note" role="status">{note}</p>}
             {tested.map((r) => <p className="row" key={r.id}><span>{tidy(r.kg)} kg <small>{fmtDate(r.at)}</small></span><ConfirmButton ask="Tap to delete" onConfirm={() => update((x) => ({ oneRms: x.oneRms.filter((o) => o.id !== r.id) }))}>Delete</ConfirmButton></p>)}
-            <p className="small">Test a max only when warmed up, with a spotter or safety arms. You don't have to: your logged sets of up to 10 reps give a good estimate.</p>
+            <p className="small">Test a max only when warmed up, with a spotter or safety arms. You don't have to: your logged sets of up to 10 reps give an estimate, using the Epley formula: weight x (1 + reps / 30). In one study, sets of 5 reps predicted a max better than sets of 10. Source: <Cite s={SOURCES.oneRm} /></p>
           </section>
         )}
       </main>

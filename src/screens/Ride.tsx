@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { SOURCES } from '../data/benchmarks';
+import { Cite } from '../ui/Scale';
 import { FTP_TEST, workoutById, WORKOUTS, type Workout } from '../data/rides';
 import { totalSecs, type Step } from '../data/running';
 import { nextRide } from '../logic/coach';
@@ -57,6 +59,7 @@ export function RideScreen() {
           <section>
             <h2>Your power zones</h2>
             <table><thead><tr><th>Zone</th><th>Watts</th></tr></thead><tbody>{zones(ftp.watts).map((z) => <tr key={z.name}><td>{z.name}</td><td>{z.to ? `${z.from} to ${z.to}` : `${z.from} and up`}</td></tr>)}</tbody></table>
+            <p className="small">Zones are set as a share of your FTP. After the power test, your FTP is taken as 95% of your 20-minute average. Both are common estimates, not exact limits. Source: <Cite s={SOURCES.power} /></p>
           </section>
         )}
         <section>
@@ -125,7 +128,7 @@ export function RideTimer({ id }: { id: string }) {
         <form className="stack" onSubmit={(e) => { e.preventDefault(); save(); }}>
           <h2>What did you achieve?</h2>
           <NumField whole label={test ? 'Average watts over the 20 minutes' : 'Average watts in the hard parts'} unit="W" max={1500} value={avg} onChange={setAvg} />
-          {test && avg ? <p>Your new FTP will be <b>{ftpFrom20(avg)} W</b> (95% of {avg}).</p> : null}
+          {test && avg ? <p>Your new FTP will be <b>{ftpFrom20(avg)} W</b> (95% of {avg}, a common estimate). Source: <Cite s={SOURCES.power} /></p> : null}
           {test && !avg && <p className="note">Without this number your FTP can't be set. Only enter it if you rode the full 20 minutes.</p>}
           <NumField whole label="Highest watts you saw (optional)" unit="W" max={2500} value={peak} onChange={setPeak} />
           <button className="primary">Save ride</button>
