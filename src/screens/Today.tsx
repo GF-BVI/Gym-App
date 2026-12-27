@@ -79,6 +79,7 @@ export function Today() {
           </section>
         )}
         {sports.map((sport) => <SportLog key={sport} sport={sport} />)}
+        <p><a href="#shot">Fill in a run or match from a Samsung Health screenshot</a></p>
         <nav className="list" aria-label="More">
           {!goals.length && <a href="#goals"><b>Set a goal</b><span>Compare with published figures</span></a>}
           {sports.length > 0 && <a href="#matches"><b>Season planner</b><span>{match ? `${FOCUS[match.sport].name} ${match.in === 0 ? 'today' : match.in === 1 ? 'tomorrow' : `in ${match.in} days`}` : 'Add your match days'}</span></a>}

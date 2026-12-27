@@ -71,10 +71,16 @@ export function zoneMinutes(state: State, profileId: string, now = new Date()): 
   return out;
 }
 
-export function nextRun(state: State, profileId: string): RunSession | null {
+export function nextRun(state: State, profileId: string, now = new Date()): RunSession | null {
   const plan = planById(state.runPlans[profileId]);
   const done = new Set(state.runs.filter((r) => r.profileId === profileId).map((r) => r.planSession));
-  return plan?.sessions.find((s) => !done.has(s.id)) ?? null;
+  const left = plan?.sessions.filter((s) => !done.has(s.id)) ?? [];
+  const first = left[0];
+  if (!first?.hard) return first ?? null;
+  // The coach moves a hard run back when an easy one from the same week fits the day better.
+  const day = dayPlan(state, profileId, now);
+  if (!day.ease && day.matchIn !== 1 && !lastWasHard(state, profileId)) return first;
+  return left.find((s) => s.week === first.week && !s.hard) ?? first;
 }
 
 /** An FTP older than eight weeks is due a new test. */
@@ -92,8 +98,9 @@ function alternate<T extends { id: string }>(list: T[], easy: (t: T) => boolean,
 
 /** True when the latest run or ride from the session lists was a hard one. */
 function lastWasHard(state: State, profileId: string): boolean {
-  const latest = [...state.runs, ...state.rides].filter((x) => x.profileId === profileId && x.workoutId).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const latest = [...state.runs, ...state.rides].filter((x) => x.profileId === profileId && (x.workoutId || ('planSession' in x && x.planSession))).sort((a, b) => b.at.localeCompare(a.at))[0];
   if (!latest) return false;
+  if ('planSession' in latest && latest.planSession) return !!planById(latest.planSession.split('-')[0])?.sessions.find((x) => x.id === latest.planSession)?.hard;
   const fit = fitSessions().find((f) => f.id === latest.workoutId);
   return fit ? !fit.easy : workoutById(latest.workoutId!)?.zone !== 'z2';
 }
@@ -165,7 +172,7 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
 
   const since = (k: Kind) => { const a = all.find((x) => x.kind === k); return a ? daysAgo(a.at, now) : 99; };
   const day = nextDay(state, profileId);
-  const run = nextRun(state, profileId);
+  const run = nextRun(state, profileId, now);
   const options: (Suggestion & { score: number })[] = [];
   const note = plan.ease ? ` ${plan.ease} One set less on each exercise.` : '';
   if (day && liftLeft && plan.lift)
@@ -217,6 +224,7 @@ export function summary(state: State, profileId: string, now = new Date()): stri
   const runs = state.runs.filter((r) => r.profileId === profileId && r.at >= from);
   const km = runs.reduce((n, r) => n + (r.km ?? 0), 0);
   lines.push(`Runs: ${runs.length}, ${tidy(km)} km recorded`);
+  for (const r of runs) if (r.km) lines.push(`- ${tidy(r.km)} km in ${Math.round(r.secs / 60)} min${r.climb ? `, ${r.climb} m climbed` : ''}${r.hr ? `, average ${r.hr} bpm` : ''}`);
   const rides = state.rides.filter((r) => r.profileId === profileId && r.at >= from);
   const ftp = currentFtp(state, profileId);
   lines.push(`Rides: ${rides.length}${ftp ? `, FTP ${ftp.watts} W` : ''}`);

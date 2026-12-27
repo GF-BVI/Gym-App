@@ -7,16 +7,16 @@ import type { Focus, Measurement, OwnedEquipment, Profile, State } from './types
 const KEY = 'gym-app-v1';
 
 export const emptyState = (): State => ({
-  version: 1, profiles: [], activeId: '', 
+  version: 1, profiles: [], activeId: '', settings: { gps: true, map: false, paths: false, heights: false },
   equipment: [{ id: 'bike', name: 'Reebok GSB One spinning bike', unlocks: ['spinbike'] },
     { id: 'homegym', name: KNOWN_GYMS[0].name, unlocks: KNOWN_GYMS[0].unlocks, stackKg: KNOWN_GYMS[0].stackKg }],
   weights: emptyWeights(),
   measurements: [], goals: [], courts: [], checks: [], tests: [], matches: [],
   jumps: { barbell: 2.5, dumbbell: 2, kettlebell: 4, machine: 5 },
-  programs: {}, drafts: {}, sessions: [], oneRms: [], runPlans: {}, runs: [], rides: [], ftps: [], levels: [],
+  programs: {}, drafts: {}, sessions: [], oneRms: [], runPlans: {}, runs: [], routes: [], rides: [], ftps: [], levels: [],
 });
 
-const LISTS = ['profiles', 'equipment', 'measurements', 'goals', 'courts', 'checks', 'tests', 'matches', 'sessions', 'oneRms', 'runs', 'rides', 'ftps', 'levels'] as const;
+const LISTS = ['profiles', 'equipment', 'measurements', 'goals', 'courts', 'checks', 'tests', 'matches', 'sessions', 'oneRms', 'runs', 'routes', 'rides', 'ftps', 'levels'] as const;
 const MAPS = ['programs', 'drafts', 'runPlans', 'jumps'] as const;
 
 /** Data saved by the first preview, before typed equipment, goals and measurements. */
@@ -59,6 +59,7 @@ export function parseState(text: string): State | null {
     if (MAPS.some((k) => !s[k] || typeof s[k] !== 'object' || Array.isArray(s[k]))) return null;
     if (!s.profiles.every((p) => p && typeof p.id === 'string' && typeof p.name === 'string')) return null;
     s.jumps = { ...emptyState().jumps, ...s.jumps };
+    s.settings = { ...emptyState().settings, ...s.settings };
     s.weights = { ...emptyWeights(), ...s.weights };
     if (![s.weights.plates, s.weights.kettlebells, s.weights.bands].every(Array.isArray)) s.weights = emptyWeights();
     if (!s.profiles.some((p) => p.id === s.activeId)) s.activeId = s.profiles[0]?.id ?? '';
@@ -130,7 +131,7 @@ export function removeProfile(id: string) {
     const profiles = s.profiles.filter((p) => p.id !== id);
     return {
       profiles, activeId: s.activeId === id ? profiles[0]?.id ?? '' : s.activeId,
-      sessions: not(s.sessions), oneRms: not(s.oneRms), runs: not(s.runs), rides: not(s.rides), ftps: not(s.ftps),
+      sessions: not(s.sessions), oneRms: not(s.oneRms), runs: not(s.runs), routes: not(s.routes), rides: not(s.rides), ftps: not(s.ftps),
       measurements: not(s.measurements), goals: not(s.goals), courts: not(s.courts), checks: not(s.checks), tests: not(s.tests), matches: not(s.matches),
       programs: omit(s.programs), drafts: omit(s.drafts), runPlans: omit(s.runPlans),
     };

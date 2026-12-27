@@ -78,6 +78,6 @@ export function dayPlan(state: State, profileId: string, now = new Date()): DayP
 
 /** Days until the next test day. Null when nothing has been tested yet. */
 export function testDueIn(state: State, profileId: string, now = new Date()): number | null {
-  const last = state.tests.filter((t) => t.profileId === profileId).map((t) => t.at).sort().at(-1);
+  const last = state.tests.filter((t) => t.profileId === profileId && t.kind !== 'run12').map((t) => t.at).sort().at(-1);
   return last ? Math.max(0, TEST_EVERY_DAYS - daysAgo(last, now)) : null;
 }

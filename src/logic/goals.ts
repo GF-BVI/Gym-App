@@ -123,17 +123,32 @@ export function progress(goal: PersonGoal, now: number | null) {
   return Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0;
 }
 
-export const MEASURES: Record<MeasureId, { name: string; unit: string; max: number; how?: string }> = {
+interface Measure { name: string; unit: string; max: number; how?: string }
+const pair = (name: string, max: number, how: string, id: string) => ({ [`${id}R`]: { name: `Right ${name}`, unit: 'cm', max, how }, [`${id}L`]: { name: `Left ${name}`, unit: 'cm', max, how } });
+const pinch = (name: string, how: string): Measure => ({ name: `Caliper, ${name}`, unit: 'mm', max: 100, how });
+export const MEASURES = {
   weight: { name: 'Weight', unit: 'kg', max: 400 },
   waist: { name: 'Waist', unit: 'cm', max: 300, how: 'Midway between your lowest rib and the top of your hip bone, after breathing out.' },
+  belly: { name: 'Belly', unit: 'cm', max: 300, how: 'Level with your navel, standing relaxed.' },
   hips: { name: 'Hips', unit: 'cm', max: 300, how: 'Around the widest part.' },
   chest: { name: 'Chest', unit: 'cm', max: 300, how: 'Around the fullest part, arms relaxed.' },
-  arm: { name: 'Upper arm', unit: 'cm', max: 100, how: 'Halfway between shoulder and elbow. Use the same arm each time.' },
-  thigh: { name: 'Thigh', unit: 'cm', max: 150, how: 'Halfway between hip and knee. Use the same leg each time.' },
-  calf: { name: 'Calf', unit: 'cm', max: 100, how: 'Around the widest part.' },
+  shoulders: { name: 'Shoulders', unit: 'cm', max: 300, how: 'Around the widest part, arms by your sides. Ask someone to help.' },
   neck: { name: 'Neck', unit: 'cm', max: 100, how: 'Just below the Adam\'s apple.' },
+  ...pair('upper arm', 100, 'Halfway between shoulder and elbow.', 'arm'),
+  ...pair('forearm', 80, 'Around the widest part, just below the elbow.', 'forearm'),
+  ...pair('thigh', 150, 'Halfway between hip and knee.', 'thigh'),
+  ...pair('calf', 100, 'Around the widest part.', 'calf'),
   fat: { name: 'Body fat', unit: '%', max: 75, how: 'Only if your scale or a coach measures it.' },
-};
+  pinchChest: pinch('chest', 'A diagonal fold between the front of the armpit and the nipple.'),
+  pinchAbdomen: pinch('abdomen', 'An upright fold about 2 cm beside your navel.'),
+  pinchThigh: pinch('thigh', 'An upright fold on the front of the thigh, midway between the groin crease and the kneecap.'),
+  pinchTriceps: pinch('triceps', 'An upright fold on the back of the upper arm, halfway between shoulder and elbow.'),
+  pinchHip: pinch('above the hip', 'A diagonal fold just above the hip bone, at your side.'),
+  arm: { name: 'Upper arm, side not set', unit: 'cm', max: 100 },
+  thigh: { name: 'Thigh, side not set', unit: 'cm', max: 150 },
+  calf: { name: 'Calf, side not set', unit: 'cm', max: 100 },
+} as Record<MeasureId, Measure>;
+export const OLD_SIDES: MeasureId[] = ['arm', 'thigh', 'calf'];
 export const MEASURE_IDS = Object.keys(MEASURES) as MeasureId[];
 
 export const measurementsOf = (state: State, profileId: string): Measurement[] =>

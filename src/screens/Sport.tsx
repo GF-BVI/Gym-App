@@ -19,11 +19,11 @@ import { Cite } from '../ui/Scale';
 const list = (words: string[]) => new Intl.ListFormat('en').format(words);
 
 /** A match or round in under a minute. Only the time is required. */
-export function SportLog({ sport }: { sport: Sport }) {
+export function SportLog({ sport, from, onSaved }: { sport: Sport; /** Numbers read from a screenshot. */ from?: { at?: string; mins?: number; hr?: number; peakHr?: number; steps?: number }; onSaved?: () => void }) {
   const me = useProfile();
   const golf = sport === 'golf';
   const blank = { mins: golf ? 240 : 90, stats: {} as Partial<Record<StatId, number>> };
-  const [d, set] = useState<{ mins?: number; stats: Partial<Record<StatId, number>>; effort?: number; hr?: number; peakHr?: number; steps?: number; mode?: GolfMode; handicap?: number; pain?: string; result?: Court['result'] }>(blank);
+  const [d, set] = useState<{ mins?: number; stats: Partial<Record<StatId, number>>; effort?: number; hr?: number; peakHr?: number; steps?: number; mode?: GolfMode; handicap?: number; pain?: string; result?: Court['result'] }>(() => { const { at: _, ...read } = from ?? {}; return { ...blank, ...read, ...(from && !from.mins ? { mins: undefined } : {}), ...(golf && from?.steps ? { mode: 'walk' as const } : {}) }; });
   const [round, setRound] = useState(0);
   const [note, setNote] = useState('');
   const indoor = d.mode === 'indoor';
@@ -42,7 +42,8 @@ export function SportLog({ sport }: { sport: Sport }) {
         e.preventDefault();
         if (!d.mins || mixed) return;
         const { mins, ...rest } = d;
-        update((x) => ({ courts: [...x.courts, { id: uid(), profileId: me.id, at: new Date().toISOString(), sport, mins, ...rest }] }));
+        update((x) => ({ courts: [...x.courts, { id: uid(), profileId: me.id, at: from?.at ?? new Date().toISOString(), sport, mins, ...rest }] }));
+        if (onSaved) return onSaved();
         set(blank);
         setRound(round + 1);
         setNote(`Logged.${d.pain ? ' Rest the sore spot, and see a physiotherapist or doctor if it lasts.' : ''} You can see or delete it under Progress.`);

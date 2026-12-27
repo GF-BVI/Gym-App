@@ -23,6 +23,8 @@ export interface Profile {
   playDays?: number[];
   /** Measured maximum heart rate, when known. */
   maxHr?: number;
+  /** Body measurements the person wants to reach. */
+  bodyGoals?: Partial<Record<MeasureId, BodyGoal>>;
 }
 
 export interface OwnedEquipment {
@@ -51,7 +53,11 @@ export interface Weights {
   bands: Band[];
 }
 
-export type MeasureId = 'weight' | 'waist' | 'hips' | 'chest' | 'arm' | 'thigh' | 'calf' | 'neck' | 'fat';
+export type MeasureId = 'weight' | 'waist' | 'belly' | 'hips' | 'chest' | 'shoulders' | 'armL' | 'armR' | 'forearmL' | 'forearmR' | 'thighL' | 'thighR' | 'calfL' | 'calfR' | 'neck' | 'fat'
+  | 'pinchChest' | 'pinchAbdomen' | 'pinchThigh' | 'pinchTriceps' | 'pinchHip'
+  // Saved before left and right were measured apart.
+  | 'arm' | 'thigh' | 'calf';
+export interface BodyGoal { target: number; start?: number; /** Local day, YYYY-MM-DD. */ by?: string }
 export interface Measurement { id: string; profileId: string; at: string; values: Partial<Record<MeasureId, number>> }
 
 export type GoalKind = 'distance' | 'five' | 'ten' | 'court' | 'firstserve' | 'unforced' | 'greens' | 'serve' | 'carry' | 'longjump' | 'handicap' | 'ftp' | 'pullup' | 'pushup' | 'plank' | 'bench' | 'squat' | 'deadlift';
@@ -86,8 +92,8 @@ export type Mark = 1 | 2 | 3;
 /** Morning check. 3 is good, 1 is poor. */
 export interface Check { id: string; profileId: string; at: string; sleep: Mark; energy: Mark; legs: Mark; pain?: string; sleepHours?: number; restingHr?: number }
 
-export type TestKind = 'longjump' | 'shuttle' | 'pushup' | 'plank' | 'vo2max' | 'serve' | 'carry';
-export interface TestResult { id: string; profileId: string; at: string; kind: TestKind; value: number }
+export type TestKind = 'longjump' | 'shuttle' | 'pushup' | 'plank' | 'vo2max' | 'serve' | 'carry' | 'run12';
+export interface TestResult { id: string; profileId: string; at: string; kind: TestKind; value: number; effort?: number }
 
 /** A planned match or round, on a local calendar day (YYYY-MM-DD). */
 export interface MatchDay { id: string; profileId: string; date: string; sport: Sport; big: boolean }
@@ -147,7 +153,26 @@ export interface Session {
 }
 
 export interface OneRm { id: string; profileId: string; at: string; exerciseId: string; kg: number }
-export interface Run { id: string; profileId: string; at: string; secs: number; km?: number; planSession?: string; workoutId?: string; effort?: number; hr?: number }
+export type RunType = 'long' | 'sprint' | 'lap';
+export interface Run { /** Chosen by the person. Without it the session decides, see runtype.ts. */ type?: RunType; id: string; profileId: string; at: string; secs: number; km?: number; planSession?: string; workoutId?: string; effort?: number; hr?: number;
+  peakHr?: number;
+  /** Packed route, see track.ts. */
+  route?: string;
+  /** Metres climbed. */
+  climb?: number;
+  /** Seconds for each full kilometre. */
+  splits?: number[];
+  /** Laps as the watch recorded them. */
+  laps?: { secs: number; km: number; hr?: number }[];
+  /** Steps a minute. */
+  cadence?: number;
+  /** Where the route came from. */
+  from?: 'phone' | 'file';
+  /** Seconds the phone lost GPS during the run. */
+  gap?: number;
+}
+/** A route planned on the map. */
+export interface PlannedRoute { id: string; profileId: string; at: string; name: string; km: number; climb?: number; /** Packed route, see track.ts. */ route: string }
 export interface Ride { id: string; profileId: string; at: string; workoutId: string; secs: number; avgWatts?: number; peakWatts?: number; level?: number; rpm?: number; effort?: number; hr?: number }
 export interface Ftp { id: string; profileId: string; at: string; watts: number }
 export interface LevelReading { level: number; rpm: number; watts: number }
@@ -156,6 +181,8 @@ export interface State {
   version: 1;
   profiles: Profile[];
   activeId: string;
+  /** Choices for this phone. Maps are off until the person turns them on, because map pictures come from another service. */
+  settings: { gps: boolean; map: boolean; /** Planned routes follow paths, worked out by an online service. */ paths: boolean; /** Planned routes get heights from online height maps. */ heights: boolean };
   equipment: OwnedEquipment[];
   weights: Weights;
   measurements: Measurement[];
@@ -172,6 +199,7 @@ export interface State {
   oneRms: OneRm[];
   runPlans: Record<string, string>;
   runs: Run[];
+  routes: PlannedRoute[];
   rides: Ride[];
   ftps: Ftp[];
   levels: LevelReading[];

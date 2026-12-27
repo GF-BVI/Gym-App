@@ -5,16 +5,16 @@ import { ConfirmButton, fmtTime } from './kit';
 const KEY = 'gym-app-timer';
 
 /** Wall-clock based, so it stays right when the phone sleeps or reloads the page. */
-interface Clock { id: string; before: number; since: number | null; skipped: number; extra: Record<number, number> }
+export interface Clock { id: string; before: number; since: number | null; skipped: number; extra: Record<number, number> }
 
-function restore(id: string): Clock {
+export function restoreClock(id: string): Clock {
   try {
     const c = JSON.parse(localStorage.getItem(KEY) ?? '') as Clock;
     if (c.id === id && c.extra) return c;
   } catch { /* nothing saved */ }
   return { id, before: 0, since: null, skipped: 0, extra: {} };
 }
-const store = (c: Clock | null) => {
+export const storeClock = (c: Clock | null) => {
   try { if (c) localStorage.setItem(KEY, JSON.stringify(c)); else localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
 };
 
@@ -24,18 +24,40 @@ const spoken = (secs: number) => {
   return [m ? `${m} minute${m === 1 ? '' : 's'}` : '', secs % 60 ? `${secs % 60} seconds` : ''].filter(Boolean).join(' ');
 };
 
-const elapsedOf = (c: Clock) => c.before + (c.since ? (Date.now() - c.since) / 1000 : 0);
+export const elapsedOf = (c: Clock) => c.before + (c.since ? (Date.now() - c.since) / 1000 : 0);
 
-export function Player({ id, steps: base, target, onDone, exit, tone, endNote, endLabel = 'Save' }: {
+/** Keeps the screen on while something runs. */
+export function useAwake(running: boolean) {
+  useEffect(() => {
+    if (!running) return;
+    let lock: WakeLockSentinel | undefined;
+    let ended = false;
+    const ask = () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.wakeLock?.request('screen').then((l) => { if (ended) void l.release(); else lock = l; }).catch(() => {});
+    };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => { ended = true; document.removeEventListener('visibilitychange', ask); void lock?.release(); };
+  }, [running]);
+}
+
+export function Player({ id, steps: base, target, onDone, exit, tone, endNote, endLabel = 'Save', live, onRun, onStep }: {
   id: string; steps: Step[]; target?: (s: Step) => ReactNode; onDone: (secs: number) => void; exit: string; tone: string; endNote?: string; endLabel?: string;
+  /** Shown under the clock for the whole session. */
+  live?: (step: Step | null, running: boolean, voice: boolean) => ReactNode;
+  /** Told when the clock starts or stops, with the seconds so far. */
+  onRun?: (running: boolean, elapsed: number) => void;
+  /** Told when a part begins, and once more at the end, with the seconds really spent so far. */
+  onStep?: (index: number, secs: number) => void;
 }) {
-  const [clock, setClockState] = useState(() => restore(id));
+  const [clock, setClockState] = useState(() => restoreClock(id));
   const [, tick] = useState(0);
   const [voice, setVoice] = useState(true);
   const audio = useRef<AudioContext | null>(null);
   const said = useRef(-1);
   const beeped = useRef('');
-  const setClock = (c: Clock) => { setClockState(c); store(c); };
+  const setClock = (c: Clock) => { setClockState(c); storeClock(c); };
 
   const steps = base.map((s, i) => ({ ...s, secs: s.secs + (clock.extra[i] ?? 0) }));
   const total = totalSecs(steps);
@@ -51,16 +73,13 @@ export function Player({ id, steps: base, target, onDone, exit, tone, endNote, e
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => tick((n) => n + 1), 250);
-    let lock: WakeLockSentinel | undefined;
-    let ended = false;
-    const ask = () => {
-      if (document.visibilityState !== 'visible') return;
-      navigator.wakeLock?.request('screen').then((l) => { if (ended) void l.release(); else lock = l; }).catch(() => {});
-    };
-    ask();
-    document.addEventListener('visibilitychange', ask);
-    return () => { ended = true; clearInterval(t); document.removeEventListener('visibilitychange', ask); void lock?.release(); };
+    return () => clearInterval(t);
   }, [running]);
+  useAwake(running);
+  useEffect(() => { onRun?.(running, elapsed); }, [running]);
+
+  const part = over ? steps.length : i;
+  useEffect(() => { if (elapsed > 0) onStep?.(part, elapsed - clock.skipped); }, [part, elapsed > 0]);
 
   const beep = (hz: number, secs: number) => {
     const a = audio.current;
@@ -108,7 +127,7 @@ export function Player({ id, steps: base, target, onDone, exit, tone, endNote, e
     const gap = to - elapsed;
     setClock({ ...clock, before: to, since: running ? Date.now() : null, skipped: clock.skipped + gap });
   };
-  const finish = () => { store(null); onDone(Math.max(0, Math.round(elapsed - clock.skipped))); };
+  const finish = () => { storeClock(null); onStep?.(-1, elapsed - clock.skipped); onDone(Math.max(0, Math.round(elapsed - clock.skipped))); };
   const next = steps[i + 1];
 
   return (
@@ -121,6 +140,7 @@ export function Player({ id, steps: base, target, onDone, exit, tone, endNote, e
         <h1>{over ? 'Finished' : step.label}</h1>
         <p className="clock" role="timer">{over ? fmtTime(elapsed - clock.skipped) : fmtTime(Math.ceil(left))}</p>
         {!over && target?.(step)}
+        {live?.(over ? null : step, running, voice)}
         <p className="next">{over ? endNote ?? 'Save it to your progress.' : next ? `Next: ${next.label}, ${fmtTime(next.secs)}` : 'Last part'}</p>
       </div>
       <div className="track" aria-hidden="true">
@@ -132,7 +152,7 @@ export function Player({ id, steps: base, target, onDone, exit, tone, endNote, e
         {!over && <button onClick={() => jump(start + step.secs)}>Skip part</button>}
         {over ? <button className="big" onClick={finish}>{endLabel}</button> : elapsed > 0 && <ConfirmButton className="" ask="Tap again to finish" onConfirm={finish}>Finish early</ConfirmButton>}
       </div>
-      <p className="small">Keep this screen open. It stays on while the timer runs, and cues can go quiet if you lock the phone.</p>
+      <p className="small">Keep this screen open. It stays on while the timer runs. If you lock the phone or switch apps, cues can go quiet{live ? ' and GPS stops' : ''}.</p>
     </main>
   );
 }

@@ -73,7 +73,7 @@ export function Progress() {
           <>
             {far > 0 && <p className="figure-line"><b>{tidy(far)} km</b> longest run</p>}
             {far > 0 ? <LineChart title="Distance per run" unit="km" points={runs.filter((r) => r.km).map((r) => ({ at: r.at, value: r.km!, note: pace(r.secs, r.km) }))} /> : <p className="note">Add a distance when you save a run to see your chart. <a href="#run">Go to Run</a></p>}
-            {runs.length > 0 && <section><h2>Run history</h2>{[...runs].reverse().map((r) => <p className="row" key={r.id}><span>{r.km ? `${r.km} km in ` : ''}{fmtTime(r.secs)}{r.hr ? `, ${r.hr} bpm` : ''} <small>{fmtDate(r.at)}</small></span><Del k="runs" rid={r.id} /></p>)}</section>}
+            {runs.length > 0 && <section><h2>Run history</h2>{[...runs].reverse().map((r) => <p className="row" key={r.id}><a href={`#run-${r.id}`}>{r.km ? `${r.km} km in ` : ''}{fmtTime(r.secs)}{r.hr ? `, ${r.hr} bpm` : ''} <small>{fmtDate(r.at)}</small></a><Del k="runs" rid={r.id} /></p>)}</section>}
           </>
         )}
         {tab === 'ride' && (

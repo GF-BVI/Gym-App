@@ -4,7 +4,10 @@ An installable web app for strength, running and cycling training. Built for And
 
 - **Strength:** builds a program from your goal and equipment, logs sets, and adjusts weights and reps from what you log.
 - **Library:** 88 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
-- **Running:** guided plans to a first 5 km and a first 10 km.
+- **Running:** three kinds of runs (long runs, sprints and hills, laps and field), guided plans to a first 5 km and 10 km, and distance, pace, map and elevation from the phone's GPS while the app is open.
+- **Running coach:** a 12-minute test, a level on our own ten-step scale, target paces and four-week plans.
+- **Plan my run:** draw a route on a map, see distance and climb, and save it as a GPX file.
+- **From my watch:** reads Samsung Health screenshots and GPX files on the phone. Shows up in Android's share menu.
 - **Cycling:** power test, watt targets, zones, and resistance levels learned from your own bike.
 - **Sport sessions:** golf, tennis and padel share one weekly strength program, with warm-ups and a match log (heart rate, steps, walk, cart or indoor).
 - **Season planner:** match days and main events, with hard sessions kept away from them.
@@ -13,10 +16,14 @@ An installable web app for strength, running and cycling training. Built for And
 - **Equipment and weekly plan:** pick equipment from a drop-down list, including the HS Fitness Club Gym, or type it. Choose strength days and fitness days a week.
 - **Own weights:** list your plates, bars, empty dumbbells, kettlebells and resistance bands by colour, and the trainer only suggests loads you can make.
 - **Goals:** targets for running, tennis, padel, golf, cycling, fitness and strength, compared with published figures.
-- **Body:** BMI, waist-to-height ratio, a US Navy body fat estimate, and measurements over time.
+- **Body:** left and right tape measurements, calipers, BMI, lean mass and other calculated values with graphs, targets with dates, and progress photos.
 - **Progress:** history, personal bests, tested and estimated one-rep max, and charts.
 
-All training data stays in the browser on the phone. There is no server or account. Use the backup in Profiles to move it.
+All training data stays in the browser on the phone. There is no server or account. Progress photos have their own backup file.
+
+Online services are used only after the person agrees: OpenStreetMap for street maps, FOSSGIS routing for paths, and Terrain Tiles on Amazon for heights.
+
+To back up everything else, use the backup in Profiles.
 
 ## Develop
 

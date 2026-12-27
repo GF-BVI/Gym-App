@@ -1,3 +1,6 @@
+import type { RunType } from '../logic/types';
+import { coachPlan } from '../logic/runcoach';
+
 export type StepKind = 'easy' | 'work' | 'rest';
 export interface Step {
   label: string;
@@ -5,6 +8,8 @@ export interface Step {
   kind: StepKind;
   /** Cycling only: target as a share of FTP. */
   ftp?: number;
+  /** Running only: target range in seconds per km, quickest first. */
+  pace?: [number, number];
   /** Counts towards the 20-minute power test. */
   test?: boolean;
 }
@@ -16,6 +21,12 @@ export interface RunSession {
   title: string;
   note: string;
   steps: Step[];
+  /** Too hard for the day before a match or after another hard session. */
+  hard?: boolean;
+  /** Long run when left out. */
+  type?: RunType;
+  /** The 12-minute running test. */
+  test?: boolean;
 }
 
 export interface RunPlan {
@@ -94,7 +105,7 @@ const tenK: RunSession[] = TEN_K.flatMap(([easy, [reps, fast], long], w): RunSes
   const last = week === 10;
   return [
     { id: `10k-${week}-1`, week, day: 1, title: `Easy ${easy} min`, note: 'Comfortable pace. You should be able to chat.', steps: [warm, { label: 'Easy run', secs: easy * MIN, kind: 'work' }, cool] },
-    { id: `10k-${week}-2`, week, day: 2, title: `${reps} faster runs of ${mins(fast)}`, note: 'Run the faster parts strongly but under control, not as a sprint.', steps: [warm, ...quick, cool] },
+    { id: `10k-${week}-2`, week, day: 2, title: `${reps} faster runs of ${mins(fast)}`, note: 'Run the faster parts strongly but under control, not as a sprint.', type: 'lap', steps: [warm, ...quick, cool] },
     {
       id: `10k-${week}-3`, week, day: 3, title: last ? 'Run 10 km' : `Long run ${long} min`,
       note: last ? 'Run your full 10 km. The timer allows 75 minutes. Skip ahead if you finish sooner, or add minutes if you need them.' : 'Slower than your easy pace is fine. Time on your feet is the goal.',
@@ -135,6 +146,7 @@ export function longPlan(goalKm: number): RunPlan {
 }
 
 export function planById(id?: string): RunPlan | undefined {
+  if (id?.startsWith('coach_')) return coachPlan(id);
   const long = /^long(\d+)$/.exec(id ?? '');
   return long ? longPlan(Number(long[1])) : RUN_PLANS.find((p) => p.id === id);
 }

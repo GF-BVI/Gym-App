@@ -40,6 +40,16 @@ const S = {
   vo2: { name: 'Helgerud et al. 2007, interval training study', url: 'https://scholars.duke.edu/individual/pub719238' },
   hills: { name: 'Barnes et al. 2013, uphill interval study', url: 'https://read.qxmd.com/read/23538293/effects-of-different-uphill-interval-training-programs-on-running-economy-and-performance' },
   tape: { name: 'US Marine Corps study of tape and DXA scans (2022)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9008774/' },
+  samsungRoutes: { name: 'Samsung, use GPX routes', url: 'https://www.samsung.com/us/support/answer/ANS10003407' },
+  run12: { name: 'Cooper Institute, 12-minute run', url: 'https://www.cooperinstitute.org/blog/50-years-of-the-cooper-12-minute-run' },
+  run12Formula: { name: 'Topend Sports, 12-minute run formula', url: 'https://new.topendsports.com/testing/tests/walk-run.htm' },
+  run12Valid: { name: 'Mayorga-Vega et al. 2016, review of running tests', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4795745' },
+  raceTimes: { name: 'Vickers and Vertosick 2016, race times of recreational runners', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5000509' },
+  skinfoldMen: { name: 'Jackson and Pollock 1978, body density of men', url: 'https://pubmed.ncbi.nlm.nih.gov/718832/' },
+  skinfoldWomen: { name: 'Jackson, Pollock and Ward 1980, body density of women', url: 'https://pubmed.ncbi.nlm.nih.gov/7402053/' },
+  skinfoldCheck: { name: 'Study comparing caliper equations with DXA scans', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2873181' },
+  skinfoldSites: { name: 'Topend Sports, skinfold equations', url: 'https://www.topendsports.com/testing/density-jackson-pollock.htm' },
+  skinfoldHow: { name: 'University of New Mexico, body composition', url: 'https://www.unm.edu/~lkravitz/Article%20folder/bodycomp.html' },
 } satisfies Record<string, Source>;
 export const SOURCES = S;
 

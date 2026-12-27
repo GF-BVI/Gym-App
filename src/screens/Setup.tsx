@@ -1,3 +1,4 @@
+import { deletePhotosOf } from '../logic/photos';
 import { useState } from 'react';
 import type { Gender } from '../data/benchmarks';
 import { EQUIPMENT, equipmentName, KNOWN_GYMS, type EquipId } from '../data/equipment';
@@ -324,7 +325,7 @@ export function Profiles() {
         {note && <p className="note" role="status">{note}</p>}
         <section>
           <h2>Backup</h2>
-          <p>Everything is stored on this phone only. Save a backup now and then, and use it to move to a new phone.</p>
+          <p>Everything is stored on this phone only. Progress photos have <a href="#body-photos">their own backup</a>. Save a backup now and then, and use it to move to a new phone.</p>
           <div className="actions">
             {import.meta.env.MODE !== 'preview' && <button onClick={save}>Save backup file</button>}
             <button onClick={() => navigator.clipboard.writeText(backup()).then(() => setNote('Backup copied.'), () => setNote('Copying was blocked. Use the backup file instead.'))}>Copy backup</button>
@@ -340,7 +341,7 @@ export function Profiles() {
         <section>
           <h2>Remove {me.name}</h2>
           <p>Deletes this profile and all its records from this phone.</p>
-          <ConfirmButton className="" ask="Tap again to delete for good" onConfirm={() => removeProfile(me.id)}>Delete profile</ConfirmButton>
+          <ConfirmButton className="" ask="Tap again to delete for good" onConfirm={() => { void deletePhotosOf(me.id).catch(() => {}); removeProfile(me.id); }}>Delete profile</ConfirmButton>
         </section>
       </main>
     </>
