@@ -94,6 +94,7 @@ function DriveBackup({ onNote }: { onNote: (t: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState<File | null>(null);
   useEffect(() => { allPhotos().then((l) => setCount(l.length), () => {}); }, []);
+  if (import.meta.env.MODE === 'preview') return <p className="note">Backing up to Google Drive works in the installed app, not in this preview.</p>;
   if (!canShareFiles()) return <p className="small">This browser can't hand files to Google Drive. Save the backup file below, then upload it to Drive yourself.</p>;
   const send = async () => {
     setBusy(true);
