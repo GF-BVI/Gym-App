@@ -1,0 +1,117 @@
+import { useState } from 'react';
+import { equipmentName, type EquipId } from '../data/equipment';
+import { canDo, CATEGORY_NAMES, exerciseById, EXERCISES, type Category, type Exercise } from '../data/exercises';
+import { update, useProfile, useStore } from '../logic/store';
+import { bestSet, maxHistory, tidy, workingMax } from '../logic/strength';
+import { defaultItem, ownedSet, uid } from '../logic/trainer';
+import { Figure, Still } from '../ui/Figure';
+import { Band, Choice, ConfirmButton, fmtDate, NumField } from '../ui/kit';
+
+const needsText = (e: Exercise) => (e.needs.length ? e.needs.map((g) => g.map((id) => equipmentName(id).toLowerCase()).join(' or ')).join(', plus ') : 'no equipment');
+
+/** Search and filters, shared by the library and the exercise picker. */
+export function ExerciseList({ onPick }: { onPick?: (e: Exercise) => void }) {
+  const s = useStore();
+  const owned = ownedSet(s);
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState<Category | 'all'>('all');
+  const [muscle, setMuscle] = useState('');
+  const [mine, setMine] = useState(s.owned.length > 0);
+  const muscles = [...new Set(EXERCISES.flatMap((e) => e.muscles))].sort();
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = EXERCISES.filter((e) =>
+    (cat === 'all' || e.category === cat) && (!muscle || e.muscles.includes(muscle)) && (!mine || canDo(e, owned)) &&
+    words.every((w) => `${e.name} ${e.muscles.join(' ')} ${e.needs.flat().map(equipmentName).join(' ')}`.toLowerCase().includes(w)));
+  // Machines are listed by the machine itself.
+  const groups = new Map<string, Exercise[]>();
+  for (const e of hits) {
+    const key = e.category === 'machine' ? equipmentName(e.needs[0].find((id) => owned.has(id)) ?? (e.needs[0][0] as EquipId)) : CATEGORY_NAMES[e.category];
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  const body = (e: Exercise) => <><Still id={e.anim} t={0.8} /><span><b>{e.name}</b><small>{e.muscles.join(', ')}</small></span></>;
+  return (
+    <>
+      <label className="field"><span className="sr">Search exercises</span><span className="input"><input type="search" placeholder="Search by name, muscle or machine" value={q} onChange={(e) => setQ(e.target.value)} /></span></label>
+      <Choice label="Category" value={cat} onChange={setCat} options={[['all', 'All'], ['bodyweight', 'Bodyweight'], ['free', 'Dumbbells and barbells'], ['machine', 'Home gym machines']]} />
+      <div className="filters">
+        <label className="field"><span className="sr">Muscle</span><select value={muscle} onChange={(e) => setMuscle(e.target.value)}><option value="">All muscles</option>{muscles.map((m) => <option key={m}>{m}</option>)}</select></label>
+        <label className="tick"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />Only my equipment</label>
+      </div>
+      {!hits.length && <p className="note">Nothing matches. {mine ? <>Untick "Only my equipment", or <a href="#equipment">update your equipment</a>.</> : 'Try fewer filters.'}</p>}
+      {[...groups].map(([name, list]) => (
+        <section key={name}>
+          <h2>{name}</h2>
+          <div className="exercises">
+            {list.map((e) => (onPick ? <button key={e.id} onClick={() => onPick(e)}>{body(e)}</button> : <a key={e.id} href={`#exercise-${e.id}`}>{body(e)}</a>))}
+          </div>
+        </section>
+      ))}
+    </>
+  );
+}
+
+export function Library() {
+  return <><Band tone="strength" title="Exercise library" back="#strength" /><main><ExerciseList /></main></>;
+}
+
+export function ExerciseDetail({ id }: { id: string }) {
+  const s = useStore();
+  const me = useProfile();
+  const e = exerciseById.get(id);
+  const [kg, setKg] = useState<number>();
+  const [note, setNote] = useState('');
+  if (!e) return <><Band tone="strength" title="Exercise not found" back="#library" /><main /></>;
+  const weighted = e.load !== 'body' && e.load !== 'time';
+  const max = workingMax(s, me.id, id);
+  const best = bestSet(s, me.id, id);
+  const tested = s.oneRms.filter((r) => r.profileId === me.id && r.exerciseId === id).sort((a, b) => b.at.localeCompare(a.at));
+  const program = s.programs[me.id];
+  return (
+    <>
+      <Band tone="strength" title={e.name} back="#library"><p>{e.muscles.join(', ')}</p></Band>
+      <main>
+        <Figure key={id} id={e.anim} name={e.name} body={e.load !== 'dumbbell'} />
+        <div className="stills">
+          <figure><Still id={e.anim} t={0} label={`${e.name}, start position`} /><figcaption>Start</figcaption></figure>
+          <figure><Still id={e.anim} t={1} label={`${e.name}, end position`} /><figcaption>End</figcaption></figure>
+        </div>
+        {['db-fly', 'rear-fly'].includes(id) && <p className="small">The figure shows the arm path from the front. Follow the steps for your body position.</p>}
+        <ol className="cues">{e.cues.map((c) => <li key={c}>{c}</li>)}</ol>
+        <p className="avoid"><b>Avoid:</b> {e.avoid}</p>
+        <p className="small">You need {needsText(e)}. {canDo(e, ownedSet(s)) ? '' : <a href="#equipment">You haven't listed this equipment.</a>}</p>
+        {program && (
+          <section>
+            <h2>Add to your program</h2>
+            <div className="actions">
+              {program.days.map((d) => {
+                const has = d.items.some((i) => i.exerciseId === id);
+                return <button key={d.id} disabled={has} onClick={() => update((x) => ({ programs: { ...x.programs, [me.id]: { ...program, days: program.days.map((o) => (o.id === d.id ? { ...o, items: [...o.items, defaultItem(e, me)] } : o)) } } }))}>{has ? `In ${d.name}` : d.name}</button>;
+              })}
+            </div>
+          </section>
+        )}
+        {best && <p>Best set: <b>{best.kg ? `${tidy(best.kg)} kg x ` : ''}{best.reps}{e.load === 'time' ? ' seconds' : best.kg ? '' : ' reps'}</b> on {fmtDate(best.at)}</p>}
+        {weighted && (
+          <section>
+            <h2>One-rep max</h2>
+            {max && <p className="figure-line"><b>{tidy(Math.round(max.kg * 2) / 2)} kg</b> {max.tested ? 'tested' : 'estimated from your sets'}, {fmtDate(max.at)}</p>}
+            <form className="inline" onSubmit={(ev) => {
+              ev.preventDefault();
+              if (!kg) return;
+              const old = Math.max(0, ...maxHistory(s, me.id, id).filter((m) => m.tested).map((m) => m.kg));
+              update((x) => ({ oneRms: [...x.oneRms, { id: uid(), profileId: me.id, at: new Date().toISOString(), exerciseId: id, kg }] }));
+              setNote(old && kg > old ? `New record, up ${tidy(kg - old)} kg.` : 'Saved.');
+              setKg(undefined);
+            }}>
+              <NumField label="Record a tested max" unit="kg" max={1000} value={kg} onChange={setKg} />
+              <button disabled={!kg}>Save</button>
+            </form>
+            {note && <p className="note" role="status">{note}</p>}
+            {tested.map((r) => <p className="row" key={r.id}><span>{tidy(r.kg)} kg <small>{fmtDate(r.at)}</small></span><ConfirmButton ask="Tap to delete" onConfirm={() => update((x) => ({ oneRms: x.oneRms.filter((o) => o.id !== r.id) }))}>Delete</ConfirmButton></p>)}
+            <p className="small">Test a max only when warmed up, with a spotter or safety arms. You don't have to: your logged sets of up to 10 reps give a good estimate.</p>
+          </section>
+        )}
+      </main>
+    </>
+  );
+}

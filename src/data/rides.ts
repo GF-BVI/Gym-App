@@ -1,0 +1,44 @@
+import type { Step } from './running';
+
+export interface Workout {
+  id: string;
+  name: string;
+  purpose: string;
+  steps: Step[];
+}
+
+const M = 60;
+const warm: Step[] = [
+  { label: 'Warm-up', secs: 5 * M, kind: 'easy', ftp: 0.5 },
+  { label: 'Build', secs: 3 * M, kind: 'easy', ftp: 0.7 },
+];
+const cool: Step = { label: 'Cool-down', secs: 5 * M, kind: 'easy', ftp: 0.45 };
+const reps = (n: number, label: string, secs: number, ftp: number, rest: number): Step[] =>
+  Array.from({ length: n }, (_, i): Step[] => [
+    { label: `${label} ${i + 1} of ${n}`, secs, kind: 'work', ftp },
+    ...(i < n - 1 ? [{ label: 'Easy spin', secs: rest, kind: 'rest' as const, ftp: 0.5 }] : []),
+  ]).flat();
+
+export const FTP_TEST: Workout = {
+  id: 'ftp-test',
+  name: '20-minute power test',
+  purpose: 'Finds your FTP, the watts you could hold for about an hour. Every target in this section is based on it. Repeat it every six to eight weeks.',
+  steps: [
+    ...warm,
+    { label: 'Hard opener', secs: 2 * M, kind: 'work', ftp: 1.0 },
+    { label: 'Easy spin', secs: 5 * M, kind: 'rest', ftp: 0.5 },
+    { label: 'Best steady 20 minutes', secs: 20 * M, kind: 'work', test: true },
+    cool,
+  ],
+};
+
+/** In rotation order: the next ride is the one after the last one done. */
+export const WORKOUTS: Workout[] = [
+  { id: 'endurance', name: 'Steady endurance', purpose: 'Builds the base that lets you hold watts for longer.', steps: [warm[0], { label: 'Steady', secs: 25 * M, kind: 'work', ftp: 0.68 }, cool] },
+  { id: 'sweetspot', name: 'Sweet spot', purpose: 'The best return on time for raising your sustained watts.', steps: [...warm, ...reps(3, 'Sweet spot', 8 * M, 0.9, 3 * M), cool] },
+  { id: 'vo2', name: 'Two-minute power', purpose: 'Raises your ceiling, so that lower watts feel easier.', steps: [...warm, ...reps(6, 'Hard', 2 * M, 1.13, 2 * M), cool] },
+  { id: 'threshold', name: 'Threshold blocks', purpose: 'Pushes up the watts you can hold.', steps: [...warm, ...reps(4, 'Threshold', 5 * M, 1.0, 2 * M + 30), cool] },
+  { id: 'sprints', name: 'Sprint power', purpose: 'Trains your peak watts with full recovery.', steps: [...warm, ...reps(8, 'Sprint', 20, 1.6, 100), cool] },
+];
+
+export const workoutById = (id: string) => [FTP_TEST, ...WORKOUTS].find((w) => w.id === id);

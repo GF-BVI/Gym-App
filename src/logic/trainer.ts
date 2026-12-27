@@ -1,0 +1,164 @@
+import { canDo, exerciseById, EXERCISES, type Exercise, type Pattern } from '../data/exercises';
+import { doneSets, roundTo, sessionsWith, tidy, workingMax } from './strength';
+import type { Goal, Profile, Program, ProgramDay, ProgramItem, Session, State } from './types';
+
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+export function ownedSet(state: State): Set<string> {
+  return new Set([...state.owned, ...state.custom.flatMap((c) => (c.like ? [c.like] : []))]);
+}
+
+const BIG = new Set<Pattern>(['squat', 'hinge', 'lunge', 'hpush', 'vpush', 'hpull', 'vpull']);
+
+const TEMPLATES: Record<2 | 3 | 4, { name: string; slots: Pattern[] }[]> = {
+  2: [
+    { name: 'Full body A', slots: ['squat', 'hpush', 'hpull', 'hinge', 'sidedelt', 'core'] },
+    { name: 'Full body B', slots: ['hinge', 'vpush', 'vpull', 'lunge', 'biceps', 'core'] },
+  ],
+  3: [
+    { name: 'Full body A', slots: ['squat', 'hpush', 'hpull', 'sidedelt', 'core'] },
+    { name: 'Full body B', slots: ['hinge', 'vpush', 'vpull', 'quads', 'triceps', 'core'] },
+    { name: 'Full body C', slots: ['lunge', 'hpush', 'hpull', 'hams', 'biceps', 'calves'] },
+  ],
+  4: [
+    { name: 'Upper body A', slots: ['hpush', 'hpull', 'vpush', 'biceps', 'triceps'] },
+    { name: 'Lower body A', slots: ['squat', 'hinge', 'quads', 'calves', 'core'] },
+    { name: 'Upper body B', slots: ['vpull', 'hpush', 'hpull', 'sidedelt', 'reardelt'] },
+    { name: 'Lower body B', slots: ['hinge', 'lunge', 'hams', 'calves', 'core'] },
+  ],
+};
+
+/** Tops up a day when little equipment is owned. */
+const FILLERS: Pattern[] = ['cardio', 'core', 'squat', 'hpush', 'hinge', 'lunge'];
+
+/** Used when nothing owned fits the first choice. */
+const FALLBACK: Partial<Record<Pattern, Pattern[]>> = {
+  vpull: ['hpull'], quads: ['lunge', 'squat'], hams: ['hinge'], sidedelt: ['vpush', 'reardelt'],
+  reardelt: ['hpull'], biceps: ['hpull', 'core'], triceps: ['hpush'], calves: ['core'],
+};
+
+/** Sit in a big movement pattern but suit moderate loads. */
+const NOT_HEAVY = new Set(['db-pullover', 'kb-swing']);
+
+function prescribe(e: Exercise, goal: Goal, level: number): ProgramItem {
+  const big = BIG.has(e.pattern) && !NOT_HEAVY.has(e.id);
+  const sets = big && level > 1 ? 4 : 3;
+  if (e.load === 'time') return { exerciseId: e.id, sets: 3, min: 20, max: 60 };
+  if (e.load === 'body') return { exerciseId: e.id, sets: 3, min: e.level === 3 ? 3 : 8, max: e.level === 3 ? 10 : 20 };
+  if (goal === 'strength' && big) return { exerciseId: e.id, sets, min: 4, max: 6 };
+  if (goal === 'fitness') return { exerciseId: e.id, sets: 3, min: 12, max: 15 };
+  return { exerciseId: e.id, sets, min: big ? 8 : 10, max: big ? 12 : 15 };
+}
+
+function pick(pattern: Pattern, profile: Profile, owned: Set<string>, week: Set<string>, day: Set<string>): Exercise | null {
+  for (const p of [pattern, ...(FALLBACK[pattern] ?? [])]) {
+    const options = EXERCISES.filter((e) => e.pattern === p && e.level <= profile.level && canDo(e, owned) && !day.has(e.id));
+    const score = (e: Exercise) =>
+      (week.has(e.id) ? -10 : 0) + // variety across the week
+      (e.load !== 'body' && e.load !== 'time' ? 4 : 0) + // loads that can grow in small steps
+      (e.level === profile.level ? 1 : 0) +
+      (profile.goal === 'strength' && e.load === 'barbell' ? 2 : 0);
+    options.sort((a, b) => score(b) - score(a));
+    if (options[0]) return options[0];
+  }
+  return null;
+}
+
+export function buildProgram(profile: Profile, owned: Set<string>): Program {
+  const week = new Set<string>();
+  const days: ProgramDay[] = TEMPLATES[profile.days].map((t) => {
+    const day = new Set<string>();
+    const items: ProgramItem[] = [];
+    for (const slot of [...t.slots, ...FILLERS]) {
+      if (items.length >= 4 && items.length >= t.slots.length) break;
+      const e = pick(slot, profile, owned, week, day);
+      if (!e) continue;
+      week.add(e.id);
+      day.add(e.id);
+      items.push(prescribe(e, profile.goal, profile.level));
+    }
+    return { id: uid(), name: t.name, items };
+  });
+  return { id: uid(), createdAt: new Date().toISOString(), days };
+}
+
+export const defaultItem = (e: Exercise, profile: Profile) => prescribe(e, profile.goal, profile.level);
+
+export function nextDay(state: State, profileId: string): ProgramDay | null {
+  const days = state.programs[profileId]?.days ?? [];
+  if (!days.length) return null;
+  const last = state.sessions
+    .filter((s) => s.profileId === profileId && days.some((d) => d.id === s.dayId))
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+  const i = last ? days.findIndex((d) => d.id === last.dayId) : -1;
+  return days[(i + 1) % days.length];
+}
+
+export interface Target { kg: number; reps: number; why: string }
+
+/**
+ * What to do next on an exercise. Add reps until every set reaches the top of
+ * the range, then add weight. Back off after a session that missed the range
+ * or was all-out.
+ */
+export function nextTarget(state: State, profileId: string, item: ProgramItem): Target {
+  const e = exerciseById.get(item.exerciseId)!;
+  const weighted = e.load !== 'body' && e.load !== 'time';
+  const jump = weighted ? state.jumps[e.load as keyof State['jumps']] : 0;
+  const unit = e.load === 'time' ? 'seconds' : 'reps';
+  const past = sessionsWith(state, profileId, e.id);
+  const last = past[past.length - 1]?.items.find((i) => i.exerciseId === e.id && doneSets(i.log).length);
+
+  if (!last) {
+    const max = weighted ? workingMax(state, profileId, e.id) : null;
+    if (max) {
+      // Two reps in reserve at the bottom of the range.
+      const kg = Math.max(jump, roundTo(max.kg / (1 + (item.min + 2) / 30), jump));
+      return { kg, reps: item.min, why: `First time. ${tidy(kg)} kg is based on your ${tidy(max.kg)} kg max.` };
+    }
+    if (weighted) return { kg: 0, reps: item.min, why: `First time. Pick a weight you could lift for ${item.min + 3} reps, and stop at ${item.min}.` };
+    return { kg: 0, reps: item.min, why: `First time. Aim for ${item.min} ${unit} with good form.` };
+  }
+
+  const sets = doneSets(last.log);
+  const kg = Math.max(...sets.map((s) => s.kg));
+  const top = sets.filter((s) => s.kg === kg);
+  const low = Math.min(...top.map((s) => s.reps));
+  const rated = top.filter((s) => s.effort);
+  const effort = rated.length ? rated.reduce((n, s) => n + s.effort!, 0) / rated.length : null;
+  const full = sets.length >= last.sets;
+
+  if (weighted && kg > 0) {
+    if (low < item.min) {
+      const lower = Math.max(jump, Math.min(kg - jump, roundTo(kg * 0.93, jump)));
+      if (lower < kg) return { kg: lower, reps: item.min, why: `Last time you got ${low} reps at ${tidy(kg)} kg, under your range. Drop to ${tidy(lower)} kg and build back up.` };
+      return { kg, reps: item.min, why: `This is your lightest step. Stay at ${tidy(kg)} kg and aim for ${item.min} reps.` };
+    }
+    if (low >= item.max && full && top.length === sets.length) {
+      if (effort !== null && effort > 9) return { kg, reps: item.max, why: `You reached ${item.max} reps, but it was close to all-out. Repeat ${tidy(kg)} kg once more.` };
+      return { kg: kg + jump, reps: item.min, why: `Every set reached ${item.max} reps. Go up to ${tidy(kg + jump)} kg.` };
+    }
+    if (effort !== null && effort >= 9.5) return { kg, reps: Math.min(low, item.max), why: `Last time was all-out. Repeat ${tidy(kg)} kg and make it smoother.` };
+    const reps = Math.min(low + 1, item.max);
+    return { kg, reps, why: `Same weight, aim for ${reps} reps on every set.` };
+  }
+
+  if (low >= item.max) return { kg: 0, reps: item.max, why: `You've reached ${item.max} ${unit}. Slow each rep down, or swap in a harder exercise.` };
+  const reps = Math.min(item.max, Math.max(item.min, low + (e.load === 'time' ? 5 : 1)));
+  return { kg: 0, reps, why: `Last time your lowest set was ${low}. Aim for ${reps} ${unit}.` };
+}
+
+export function startSession(state: State, profileId: string, day: ProgramDay): Session {
+  return {
+    id: uid(), profileId, at: new Date().toISOString(), dayId: day.id, name: day.name,
+    items: day.items.filter((i) => exerciseById.has(i.exerciseId)).map((i) => {
+      const t = nextTarget(state, profileId, i);
+      return { ...i, advice: t.why, log: Array.from({ length: i.sets }, () => ({ kg: t.kg, reps: t.reps, done: false })) };
+    }),
+  };
+}
+
+/** Same movement first, limited to what is owned. */
+export function swaps(e: Exercise, owned: Set<string>): Exercise[] {
+  return EXERCISES.filter((o) => o.id !== e.id && o.pattern === e.pattern && canDo(o, owned));
+}
