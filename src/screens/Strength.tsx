@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { exerciseById, type Exercise } from '../data/exercises';
 import { update, useProfile, useStore } from '../logic/store';
 import { bestSet, doneSets, sessionVolume, tidy } from '../logic/strength';
-import { buildProgram, defaultItem, nextDay, nextTarget, ownedSet, startSession, swaps, uid } from '../logic/trainer';
+import { FOCUS } from '../logic/goals';
+import { buildProgram, defaultItem, nextDay, nextTarget, ownedSet, SPORT_EXTRAS, startSession, swaps, uid } from '../logic/trainer';
 import type { ExerciseLog, Program, ProgramItem, Session, SetLog } from '../logic/types';
 import { Still } from '../ui/Figure';
 import { Band, ConfirmButton, fmtTime, NumField } from '../ui/kit';
@@ -16,7 +17,7 @@ export function Strength() {
   const program = s.programs[me.id];
   const draft = s.drafts[me.id];
   const next = nextDay(s, me.id);
-  const build = () => update((x) => ({ programs: { ...x.programs, [me.id]: buildProgram(me, ownedSet(x)) } }));
+  const build = () => update((x) => ({ programs: { ...x.programs, [me.id]: buildProgram(me, ownedSet(x), x) } }));
   const blank = () => update((x) => ({ programs: { ...x.programs, [me.id]: { id: uid(), createdAt: new Date().toISOString(), days: [{ id: uid(), name: 'Day 1', items: [] }] } } }));
   const begin = (id: string) => {
     const day = program!.days.find((d) => d.id === id)!;
@@ -27,9 +28,9 @@ export function Strength() {
   if (!program) {
     return (
       <>
-        <Band tone="strength" title="Your strength program"><p>Your trainer picks exercises for {me.days} days a week from the equipment you own, then adjusts weights and reps from what you log.</p></Band>
+        <Band tone="strength" title="Your strength program"><p>Your trainer picks exercises for {me.days} days a week from the equipment you own, then adjusts weights and reps from what you log.</p>{SPORT_EXTRAS[me.focus] && <p>Because your focus is {FOCUS[me.focus].name.toLowerCase()}, it adds extra work for {SPORT_EXTRAS[me.focus]!.why}.</p>}</Band>
         <main className="stack">
-          {s.owned.filter((o) => o !== 'spinbike' && o !== 'treadmill').length === 0 && <p className="note">You haven't listed any strength equipment, so this will be a bodyweight program. <a href="#equipment">List your equipment first</a></p>}
+          {![...ownedSet(s)].some((o) => o !== 'spinbike' && o !== 'treadmill') && <p className="note">You haven't listed any strength equipment, so this will be a bodyweight program. <a href="#equipment">List your equipment first</a></p>}
           <button className="primary" onClick={build}>Build my program</button>
           <button onClick={() => { blank(); location.hash = '#edit-plan'; }}>Make my own from the library</button>
           <a className="button" href="#library">Browse the exercise library</a>
@@ -44,6 +45,7 @@ export function Strength() {
         {draft ? <a className="button light" href="#workout">Continue</a> : next && next.items.length > 0 && <button className="light" onClick={() => begin(next.id)}>Start workout</button>}
       </Band>
       <main>
+        {SPORT_EXTRAS[me.focus] && <p className="small">Built for {FOCUS[me.focus].name.toLowerCase()}: extra work for {SPORT_EXTRAS[me.focus]!.why}.</p>}
         {program.days.map((d) => (
           <section key={d.id}>
             <h2 className="row"><span>{d.name}</span>{!draft && d.id !== next?.id && d.items.length > 0 && <button className="link" onClick={() => begin(d.id)}>Do this one</button>}</h2>

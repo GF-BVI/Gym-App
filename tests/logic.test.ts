@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMATIONS, type Anim } from '../src/data/animations';
 import { canDo, EXERCISES, exerciseById } from '../src/data/exercises';
-import { RUN_PLANS, totalSecs } from '../src/data/running';
+import { bmi, bmiClass, compare } from '../src/data/benchmarks';
+import { EQUIPMENT } from '../src/data/equipment';
+import { knownGym, recognise } from '../src/logic/equipment';
+import { currentFor, progress } from '../src/logic/goals';
+import { planById, planFor, RUN_PLANS, totalSecs } from '../src/data/running';
 import { WORKOUTS } from '../src/data/rides';
 import { ftpFrom20, levelFor, zones } from '../src/logic/power';
 import { emptyState, parseState } from '../src/logic/store';
 import { bestSet, estimate1Rm, maxHistory } from '../src/logic/strength';
-import { buildProgram, nextDay, nextTarget } from '../src/logic/trainer';
-import type { Profile, SetLog, State } from '../src/logic/types';
+import { buildProgram, nextDay, nextTarget, ownedSet } from '../src/logic/trainer';
+import type { PersonGoal, Profile, SetLog, State } from '../src/logic/types';
 
-const profile: Profile = { id: 'p', name: 'Test', goal: 'muscle', level: 2, days: 3 };
+const profile: Profile = { id: 'p', name: 'Test', focus: 'muscle', level: 2, days: 3 };
 const item = { exerciseId: 'db-bench', sets: 3, min: 8, max: 12 };
 const set = (kg: number, reps: number, effort?: number): SetLog => ({ kg, reps, effort, done: true });
 const withSets = (log: SetLog[], it = item): State => ({
@@ -39,9 +43,9 @@ describe('program builder', () => {
   it('only uses owned equipment', () => {
     for (const owned of [new Set<string>(), new Set(['dumbbells']), new Set(['barbell', 'rack', 'flatbench', 'latpulldown', 'legext'])])
       for (const days of [2, 3, 4] as const)
-        for (const goal of ['strength', 'muscle', 'fitness'] as const)
+        for (const focus of ['stronger', 'muscle', 'fitter', 'running', 'tennis', 'padel', 'golf', 'cycling'] as const)
           for (const level of [1, 2, 3] as const) {
-            const p = buildProgram({ ...profile, days, goal, level }, owned);
+            const p = buildProgram({ ...profile, days, focus, level }, owned);
             expect(p.days).toHaveLength(days);
             for (const d of p.days) {
               expect(d.items.length).toBeGreaterThanOrEqual(3);
@@ -119,5 +123,90 @@ describe('backup', () => {
     const s = { ...emptyState(), profiles: [profile], activeId: 'p' };
     expect(parseState(JSON.stringify(s))).toEqual(s);
     for (const bad of ['', '[]', '{"version":1,"sessions":{}}', '{"hello":1}']) expect(parseState(bad)).toBeNull();
+  });
+});
+
+describe('equipment list', () => {
+  it('recognises typed items', () => {
+    expect(recognise('Dumbbells 2-20 kg')).toEqual(['dumbbells']);
+    expect(recognise('leg extension and curl')).toEqual(['legext', 'legcurl']);
+    expect(recognise('Leg press')).toEqual(['legpress']);
+    expect(recognise('adjustable bench')).toEqual(['adjbench']);
+    expect(recognise('rowing machine')).toEqual([]);
+    expect(recognise('yoga mat')).toEqual([]);
+    expect(knownGym('HS Fitness Club Gym')?.stackKg).toBe(60);
+    expect(knownGym('Dumbbells')).toBeUndefined();
+    for (const e of EQUIPMENT) expect(recognise(e.name), e.name).toContain(e.id);
+  });
+  it('stops at the top of the weight stack', () => {
+    const it = { exerciseId: 'lat-pulldown', sets: 1, min: 8, max: 12 };
+    expect(nextTarget(withSets([set(60, 12)], it), 'p', it).kg).toBe(60);
+    expect(nextTarget(withSets([set(50, 12)], it), 'p', it).kg).toBe(55);
+  });
+});
+
+describe('goals', () => {
+  const goal = (g: Partial<PersonGoal> & Pick<PersonGoal, 'kind' | 'target'>): PersonGoal => ({ id: 'g', profileId: 'p', at: '2026-01-01', ...g });
+  it('puts goal exercises in the program with the target as the top of the range', () => {
+    const g = goal({ kind: 'pullup', target: 15, start: 5 });
+    const s = { ...emptyState(), profiles: [profile], goals: [g] };
+    const p = buildProgram(profile, new Set(['pullupbar']), s);
+    const items = p.days.map((d) => d.items.find((i) => i.exerciseId === 'pullup'));
+    expect(items.map((i) => i?.max)).toEqual([15, undefined, 15]);
+    expect(items[0]!.min).toBe(3);
+    for (const d of p.days) expect(new Set(d.items.map((i) => i.exerciseId)).size).toBe(d.items.length);
+  });
+  it('gives sports different programs', () => {
+    const owned = ownedSet(emptyState());
+    const ids = (focus: Profile['focus']) => buildProgram({ ...profile, focus }, owned).days.flatMap((d) => d.items.map((i) => i.exerciseId)).join();
+    expect(new Set((['running', 'padel', 'cycling', 'muscle'] as const).map(ids)).size).toBe(4);
+  });
+  it('measures times, distances and progress', () => {
+    const s: State = { ...emptyState(), runs: [{ id: 'r', profileId: 'p', at: '2026-01-01', secs: 1800, km: 6 }] };
+    expect(currentFor(s, 'p', 'five')).toBe(1500);
+    expect(currentFor(s, 'p', 'distance')).toBe(6);
+    expect(progress(goal({ kind: 'five', target: 1200, start: 1800 }), 1500)).toBe(0.5);
+    expect(progress(goal({ kind: 'distance', target: 12 }), 6)).toBe(0.5);
+  });
+  it('follows the latest handicap, where lower is better', () => {
+    const g = goal({ kind: 'handicap', target: 10, start: 20 });
+    const s: State = { ...emptyState(), courts: [{ id: 'c', profileId: 'p', at: '2026-02-01', sport: 'golf', mins: 240, handicap: 15 }] };
+    expect(currentFor(s, 'p', 'handicap', g)).toBe(15);
+    expect(progress(g, 15)).toBe(0.5);
+    expect(progress(g, 9)).toBe(1);
+  });
+  it('picks and builds running plans', () => {
+    expect(planFor(21, 0)).toBe('5k');
+    expect(planFor(21, 6)).toBe('10k');
+    expect(planFor(21, 10)).toBe('long21');
+    for (const km of [11, 21, 42]) {
+      const p = planById(`long${km}`)!;
+      expect(p.sessions).toHaveLength(p.weeks * 3);
+      expect(p.sessions.at(-1)!.title).toBe(`Run ${km} km`);
+      expect(new Set(p.sessions.map((x) => x.id)).size).toBe(p.sessions.length);
+    }
+  });
+  it('compares with the published figure for age and gender', () => {
+    expect(compare('pushup', { age: 38, gender: 'male' }).rows[0].value).toBe(21);
+    expect(compare('bench', { age: 44, gender: 'female', weightKg: 70 }).rows.map((r) => r.value)).toEqual([35, 38, 43]);
+    expect(compare('five', { age: 34, gender: 'other' }).rows.map((r) => r.value)).toEqual([2076, 2413]);
+    expect(compare('pushup', {}).rows).toEqual([]);
+    expect(compare('pushup', { age: 15, gender: 'male' }).rows).toEqual([]);
+  });
+  it('classifies BMI at the edges', () => {
+    expect(bmi(80, 200)).toBe(20);
+    expect([18.4, 18.5, 24.94, 25, 30, 40].map(bmiClass)).toEqual(['Underweight', 'Healthy weight', 'Healthy weight', 'Overweight', 'Obesity, class 1', 'Obesity, class 3']);
+  });
+});
+
+describe('older saved data', () => {
+  it('moves to the new shape without losing anything', () => {
+    const old = { version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'A', goal: 'strength', level: 1, days: 3, weightKg: 82.5 }], owned: ['spinbike', 'dumbbells'], custom: [{ id: 'c', name: 'Vest' }], sessions: [{ id: 's', profileId: 'p', at: 'x', name: 'A', items: [] }] };
+    const s = parseState(JSON.stringify(old))!;
+    expect(s.profiles[0].focus).toBe('stronger');
+    expect(s.equipment.map((e) => e.unlocks)).toEqual([['spinbike'], ['dumbbells'], []]);
+    expect(s.measurements[0].values.weight).toBe(82.5);
+    expect(s.sessions).toHaveLength(1);
+    expect(parseState(JSON.stringify(s))).toEqual(s);
   });
 });

@@ -19,7 +19,7 @@ export interface RunSession {
 }
 
 export interface RunPlan {
-  id: '5k' | '10k';
+  id: string;
   name: string;
   intro: string;
   weeks: number;
@@ -107,5 +107,39 @@ export const RUN_PLANS: RunPlan[] = [
   { id: '5k', name: 'First steps to 5 km', weeks: 8, intro: 'For new runners. Three run and walk sessions a week until you can run 5 km.', sessions: fiveK },
   { id: '10k', name: 'Your first 10 km', weeks: 10, intro: 'For when you can run for 25 to 30 minutes. One easy, one faster and one long run a week.', sessions: tenK },
 ];
+
+const LONG_PACE = 7 * MIN;
+
+/** A plan beyond 10 km: the long run grows about 10% a week, with an easier week every fourth. */
+export function longPlan(goalKm: number): RunPlan {
+  const goal = Math.round(goalKm);
+  const longs: number[] = [];
+  for (let km = 10; km < goal && longs.length < 40;) {
+    if (longs.length % 4 === 3) longs.push(Math.round(km * 0.75));
+    else { longs.push(Math.round(km)); km *= 1.1; }
+  }
+  longs.push(Math.round(goal * 0.5), goal); // ease off before the big one
+  const id = `long${goal}`;
+  const easy = (km: number, label: string): Step[] => [warm, { label, secs: Math.round(km * LONG_PACE), kind: 'work' }, cool];
+  const sessions = longs.flatMap((km, w): RunSession[] => {
+    const week = w + 1;
+    const last = week === longs.length;
+    const mid = last ? 4 : Math.min(12, Math.max(5, Math.round(km * 0.5)));
+    return [
+      { id: `${id}-${week}-1`, week, day: 1, title: `Easy ${mid} km`, note: 'Comfortable pace. You should be able to chat.', steps: easy(mid, `Easy ${mid} km`) },
+      { id: `${id}-${week}-2`, week, day: 2, title: last ? 'Easy 3 km' : `Steady ${Math.max(4, mid - 1)} km`, note: last ? 'Just loosen your legs.' : 'A little quicker than easy, still under control.', steps: easy(last ? 3 : Math.max(4, mid - 1), last ? 'Easy 3 km' : 'Steady run') },
+      { id: `${id}-${week}-3`, week, day: 3, title: last ? `Run ${goal} km` : `Long run ${km} km`, note: `The timer allows 7 minutes per km. Go by distance: skip ahead if you finish sooner, or add minutes.`, steps: easy(km, last ? `Run ${goal} km` : 'Long run') },
+    ];
+  });
+  return { id, name: `Build up to ${goal} km`, weeks: longs.length, intro: 'For when you can already run 10 km. Two shorter runs and one long run a week.', sessions };
+}
+
+export function planById(id?: string): RunPlan | undefined {
+  const long = /^long(\d+)$/.exec(id ?? '');
+  return long ? longPlan(Number(long[1])) : RUN_PLANS.find((p) => p.id === id);
+}
+
+/** The plan that leads towards a distance from what the person can run now. */
+export const planFor = (goalKm: number, nowKm: number) => (nowKm < 5 ? '5k' : goalKm <= 5 ? '5k' : nowKm < 10 || goalKm <= 10 ? '10k' : `long${Math.round(goalKm)}`);
 
 export const totalSecs = (steps: Step[]) => steps.reduce((n, s) => n + s.secs, 0);

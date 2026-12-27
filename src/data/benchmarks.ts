@@ -1,0 +1,150 @@
+/** Published figures used to put a goal in context. Every number here comes from the source beside it. */
+export type Gender = 'male' | 'female' | 'other';
+export interface Person { age?: number; gender?: Gender; weightKg?: number }
+export interface Source { name: string; url: string }
+export interface Row { label: string; value: number }
+export interface Comparison { rows: Row[]; note: string; sources: Source[] }
+
+const S = {
+  mayo: { name: 'Mayo Clinic, push-up test', url: 'https://www.mayoclinic.org/healthy-lifestyle/fitness/in-depth/interval-training/art-20046429' },
+  inactive: { name: 'Study of 30 inactive male students (Sports, 2025)', url: 'https://www.mdpi.com/2075-4663/13/12/433' },
+  marines: { name: 'Fitness records of 19,678 male US Marines', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7745917' },
+  marineWomen: { name: 'McGuire 2011, in a Naval Postgraduate School thesis', url: 'https://apps.dtic.mil/sti/pdfs/ADA607887.pdf' },
+  plank: { name: 'Strand et al. 2014, Journal of Human Kinetics', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4096102' },
+  bench: { name: 'Cooper Institute norms, published by ACE', url: 'https://contentcdn.eacefitness.com/assets/certification/ace-answers/forms/pt/38_Bench-Press_Assessment_Protocol.pdf' },
+  lifting: { name: 'Normative powerlifting data, 809,986 entries', url: 'https://ro.ecu.edu.au/ecuworks2022-2026/4617' },
+  five: { name: 'Healthline, IAAF and RunRepeat 2018 data', url: 'https://www.healthline.com/health/exercise-fitness/average-5k-time' },
+  ten: { name: 'Medical News Today, RunRepeat 2019 data', url: 'https://www.medicalnewstoday.com/articles/average-10k-time' },
+  ftp: { name: 'Allen and Coggan ratings, published by Garmin', url: 'https://www8.garmin.com/manuals/webhelp/GUID-EECCAC99-90D6-4AB1-9A3A-EC433D3365E2/EN-US/GUID-1F58FA8E-09FF-4E51-B9B4-C4B83ED1D6CE.html' },
+  golf: { name: 'USGA 2025 figures, reported by TheGrint', url: 'https://thegrint.com/range/post/golfers-handicap-distribution-average-golf-handicap' },
+  who: { name: 'World Health Organization, physical activity', url: 'https://www.who.int/News-Room/Fact-Sheets/Detail/Physical-Activity' },
+  nice: { name: 'NICE guideline NG246', url: 'https://www.nice.org.uk/guidance/NG246/chapter/Identifying-and-assessing-overweight-obesity-and-central-adiposity' },
+} satisfies Record<string, Source>;
+export const SOURCES = S;
+
+type Pair = Record<'male' | 'female', number[]>;
+const word = { male: 'men', female: 'women' };
+const sexes = (g?: Gender): ('male' | 'female')[] => (g === 'male' || g === 'female' ? [g] : ['male', 'female']);
+/** Index of the last band whose lower age is not above the person's age. */
+const band = (from: number[], age: number) => Math.max(0, from.findLastIndex((a) => age >= a));
+
+const PUSH_AGES = [25, 35, 45, 55, 65];
+const PUSH: Pair = { male: [28, 21, 16, 12, 10], female: [20, 19, 14, 10, 10] };
+
+const FIVE_FROM = [0, 20, 30, 40, 50, 60];
+const FIVE_NAME = ['under 20', '20 to 29', '30 to 39', '40 to 49', '50 to 59', '60 and over'];
+const FIVE: Pair = { // seconds
+  male: [1888, 1999, 2076, 2124, 2194, 2442],
+  female: [2318, 2324, 2413, 2500, 2637, 2921],
+};
+
+const TEN_FROM = [16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65];
+const TEN_NAME = ['16 to 19', '20 to 24', '25 to 29', '30 to 34', '35 to 39', '40 to 44', '45 to 49', '50 to 54', '55 to 59', '60 to 64', '65 and over'];
+const TEN: Pair = {
+  male: [2796, 3100, 3211, 3261, 3267, 3211, 3335, 3372, 3540, 3528, 3782],
+  female: [3621, 3590, 3745, 3751, 3739, 3757, 3807, 3844, 4061, 4191, 4737],
+};
+
+const BENCH_FROM = [0, 20, 30, 40, 50, 60];
+const BENCH_NAME = ['under 20', '20 to 29', '30 to 39', '40 to 49', '50 to 59', '60 and over'];
+/** Share of body weight at the 40th, 60th and 80th percentile. */
+const BENCH: Record<'male' | 'female', [number, number, number][]> = {
+  male: [[1.06, 1.19, 1.34], [0.99, 1.14, 1.32], [0.88, 0.98, 1.12], [0.8, 0.88, 1.0], [0.71, 0.79, 0.9], [0.66, 0.72, 0.82]],
+  female: [[0.58, 0.65, 0.77], [0.59, 0.7, 0.8], [0.53, 0.6, 0.7], [0.5, 0.54, 0.62], [0.44, 0.48, 0.55], [0.43, 0.47, 0.54]],
+};
+
+/** Lower edge of "fair", "good" and "excellent" in watts per kg. */
+const FTP = { male: [2.23, 2.79, 3.93], female: [1.9, 2.36, 3.33] };
+
+const TOP_LIFT = { squat: { male: 2.83, female: 2.26 }, deadlift: { male: 3.25, female: 2.66 } };
+
+const kg = (n: number) => Math.round(n);
+const adult = (p: Person) => p.age !== undefined && p.age >= 18;
+const need = (note: string): Comparison => ({ rows: [], note, sources: [] });
+const AGE = 'Add your age in your profile to compare this goal.';
+const YOUNG = 'These figures are for adults, so there is no comparison for your age.';
+const missingAge = (p: Person) => need(p.age === undefined ? AGE : YOUNG);
+
+export type BenchmarkId = 'pushup' | 'pullup' | 'plank' | 'bench' | 'squat' | 'deadlift' | 'five' | 'ten' | 'distance' | 'ftp' | 'court' | 'handicap';
+
+export function compare(id: BenchmarkId, p: Person): Comparison {
+  const both = sexes(p.gender);
+  switch (id) {
+    case 'pushup': {
+      if (!adult(p)) return missingAge(p);
+      const i = PUSH_AGES.reduce((b, a, j) => (Math.abs(a - p.age!) < Math.abs(PUSH_AGES[b] - p.age!) ? j : b), 0);
+      return { rows: both.map((g) => ({ label: `Good level, ${word[g]} aged about ${PUSH_AGES[i]}`, value: PUSH[g][i] })), note: 'This is the count that marks a good fitness level for the age, done in one go.', sources: [S.mayo] };
+    }
+    case 'pullup': {
+      if (!adult(p)) return missingAge(p);
+      const rows: Row[] = [];
+      if (both.includes('male')) rows.push({ label: 'Inactive male students, average', value: 3.7 }, { label: 'Male US Marines aged 21 to 25, average', value: 18 });
+      if (both.includes('female')) rows.push({ label: 'Female US Marine volunteers, average', value: 1.6 });
+      return { rows, note: 'No published average for healthy adults by age was found. These studied groups are the closest, so treat them as reference points.', sources: [...(both.includes('male') ? [S.inactive, S.marines] : []), ...(both.includes('female') ? [S.marineWomen] : [])] };
+    }
+    case 'plank':
+      if (!adult(p)) return missingAge(p);
+      return { rows: both.map((g) => ({ label: `Median, college-aged ${word[g]}`, value: g === 'male' ? 110 : 72 })), note: 'Measured in 471 college-aged people. If you are older, expect a lower typical time.', sources: [S.plank] };
+    case 'bench': {
+      if (!adult(p)) return missingAge(p);
+      if (!p.weightKg) return need('Add your weight to compare this goal. The norms are a share of body weight.');
+      const i = band(BENCH_FROM, p.age!);
+      return {
+        rows: both.flatMap((g) => [
+          { label: `Fair (40th percentile), ${word[g]} ${BENCH_NAME[i]}`, value: kg(BENCH[g][i][0] * p.weightKg!) },
+          { label: `Good (60th percentile), ${word[g]} ${BENCH_NAME[i]}`, value: kg(BENCH[g][i][1] * p.weightKg!) },
+          { label: `Excellent (80th percentile), ${word[g]} ${BENCH_NAME[i]}`, value: kg(BENCH[g][i][2] * p.weightKg!) },
+        ]),
+        note: 'Scaled to your body weight. The middle of the range sits between fair and good.', sources: [S.bench],
+      };
+    }
+    case 'squat':
+    case 'deadlift': {
+      if (!adult(p)) return missingAge(p);
+      if (!p.weightKg) return need('Add your weight to compare this goal. The figures are a share of body weight.');
+      if (p.age! > 35) return need('Published norms for everyday adults were found only for the bench press. The competition data covers ages 18 to 35, so there is no fair comparison for you here.');
+      return { rows: both.map((g) => ({ label: `Top 10% of competing ${g} powerlifters, 18 to 35`, value: kg(TOP_LIFT[id][g] * p.weightKg!) })), note: 'This is an elite mark, not a healthy average. No published average for everyday adults was found.', sources: [S.lifting] };
+    }
+    case 'five': {
+      if (p.age === undefined) return need(AGE);
+      const i = band(FIVE_FROM, p.age);
+      return { rows: both.map((g) => ({ label: `Average, ${word[g]} ${FIVE_NAME[i]}`, value: FIVE[g][i] })), note: 'Averages of people who finished 5 km events, so already regular or keen runners.', sources: [S.five] };
+    }
+    case 'ten': {
+      if (p.age === undefined) return need(AGE);
+      if (p.age < 16) return need(YOUNG);
+      const i = band(TEN_FROM, p.age);
+      return { rows: both.map((g) => ({ label: `Average, ${word[g]} ${TEN_NAME[i]}`, value: TEN[g][i] })), note: 'Averages of recreational runners who finished 10 km events.', sources: [S.ten] };
+    }
+    case 'distance': {
+      const i = p.age === undefined ? -1 : band(FIVE_FROM, p.age);
+      const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      const five = i < 0 ? '' : `On average, 5 km event finishers take ${both.map((g) => `${clock(FIVE[g][i])} (${word[g]} ${FIVE_NAME[i]})`).join(' and ')}. `;
+      return { rows: [], note: `${five}No published average distance for healthy adults was found. For scale, about 31% of adults worldwide do less than the recommended 150 minutes of moderate activity a week. Running for 150 minutes a week puts you ahead of that group.`, sources: [...(five ? [S.five] : []), S.who] };
+    }
+    case 'court':
+      return { rows: [], note: 'Adults are advised to do at least 150 minutes of moderate activity a week. About 31% worldwide do less. Two games of 75 minutes, or a round of golf on foot, would go a long way.', sources: [S.who] };
+    case 'handicap':
+      return { rows: both.map((g) => ({ label: `Average, ${word[g]} in the US with a handicap`, value: g === 'male' ? 14 : 28.8 })), note: 'From about 3.68 million golfers who keep a handicap, so keener players than average. No figures by age are published.', sources: [S.golf] };
+    case 'ftp':
+      if (!adult(p)) return missingAge(p);
+      if (!p.weightKg) return need('Add your weight to compare this goal. The ratings use watts per kg.');
+      return {
+        rows: both.flatMap((g) => ['Fair', 'Good', 'Excellent'].map((n, j) => ({ label: `${n} from, ${word[g]} who cycle`, value: Math.round(FTP[g][j] * p.weightKg!) }))),
+        note: 'Ratings for cyclists, scaled to your body weight. They are not adjusted for age.', sources: [S.ftp],
+      };
+  }
+}
+
+export const bmi = (weightKg?: number, heightCm?: number) => (weightKg && heightCm ? weightKg / (heightCm / 100) ** 2 : null);
+
+/** NICE classes for adults. */
+export function bmiClass(value: number) {
+  const v = Math.round(value * 10) / 10;
+  return v < 18.5 ? 'Underweight' : v < 25 ? 'Healthy weight' : v < 30 ? 'Overweight' : v < 35 ? 'Obesity, class 1' : v < 40 ? 'Obesity, class 2' : 'Obesity, class 3';
+}
+
+export function waistClass(ratio: number) {
+  const r = Math.round(ratio * 100) / 100;
+  return r < 0.4 ? 'Below the healthy range' : r < 0.5 ? 'Healthy range' : r < 0.6 ? 'Increased health risk' : 'Further increased health risk';
+}

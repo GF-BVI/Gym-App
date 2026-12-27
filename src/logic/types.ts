@@ -1,22 +1,48 @@
 import type { EquipId } from '../data/equipment';
 
-export type Goal = 'strength' | 'muscle' | 'fitness';
+import type { Gender } from '../data/benchmarks';
+
+/** How sets and reps are prescribed. */
+export type Style = 'strength' | 'muscle' | 'fitness';
+export type Focus = 'running' | 'tennis' | 'padel' | 'golf' | 'cycling' | 'fitter' | 'stronger' | 'muscle';
 
 export interface Profile {
   id: string;
   name: string;
-  goal: Goal;
+  focus: Focus;
   level: 1 | 2 | 3;
   days: 2 | 3 | 4;
-  weightKg?: number;
+  /** Kept as a year so that age stays right over time. */
+  bornYear?: number;
+  gender?: Gender;
+  heightCm?: number;
 }
 
-export interface CustomEquipment {
+export interface OwnedEquipment {
   id: string;
+  /** As the person typed it. */
   name: string;
-  /** Unlocks the same exercises as this item. */
-  like?: EquipId;
+  /** Known equipment this counts as. A home gym can have several stations. */
+  unlocks: EquipId[];
+  /** Heaviest setting of its weight stack. */
+  stackKg?: number;
 }
+
+export type MeasureId = 'weight' | 'waist' | 'hips' | 'chest' | 'arm' | 'thigh' | 'calf' | 'neck' | 'fat';
+export interface Measurement { id: string; profileId: string; at: string; values: Partial<Record<MeasureId, number>> }
+
+export type GoalKind = 'distance' | 'five' | 'ten' | 'court' | 'handicap' | 'ftp' | 'pullup' | 'pushup' | 'plank' | 'bench' | 'squat' | 'deadlift';
+export interface PersonGoal {
+  id: string;
+  profileId: string;
+  at: string;
+  kind: GoalKind;
+  target: number;
+  /** What the person could do when setting the goal. */
+  start?: number;
+}
+export type Sport = 'tennis' | 'padel' | 'golf';
+export interface Court { id: string; profileId: string; at: string; sport: Sport; mins: number; handicap?: number }
 
 export interface ProgramItem {
   exerciseId: string;
@@ -71,15 +97,17 @@ export interface State {
   version: 1;
   profiles: Profile[];
   activeId: string;
-  owned: string[];
-  custom: CustomEquipment[];
+  equipment: OwnedEquipment[];
+  measurements: Measurement[];
+  goals: PersonGoal[];
+  courts: Court[];
   /** Smallest weight jump in kg. */
   jumps: { barbell: number; dumbbell: number; kettlebell: number; machine: number };
   programs: Record<string, Program>;
   drafts: Record<string, Session>;
   sessions: Session[];
   oneRms: OneRm[];
-  runPlans: Record<string, '5k' | '10k'>;
+  runPlans: Record<string, string>;
   runs: Run[];
   rides: Ride[];
   ftps: Ftp[];

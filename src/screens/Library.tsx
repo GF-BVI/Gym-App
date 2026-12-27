@@ -16,7 +16,7 @@ export function ExerciseList({ onPick }: { onPick?: (e: Exercise) => void }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<Category | 'all'>('all');
   const [muscle, setMuscle] = useState('');
-  const [mine, setMine] = useState(s.owned.length > 0);
+  const [mine, setMine] = useState(s.equipment.length > 0);
   const muscles = [...new Set(EXERCISES.flatMap((e) => e.muscles))].sort();
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = EXERCISES.filter((e) =>

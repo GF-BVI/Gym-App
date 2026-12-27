@@ -4,7 +4,7 @@ import type { EquipId } from './equipment';
 export type Category = 'bodyweight' | 'free' | 'machine';
 export type Pattern =
   | 'squat' | 'hinge' | 'lunge' | 'hpush' | 'vpush' | 'hpull' | 'vpull'
-  | 'quads' | 'hams' | 'calves' | 'sidedelt' | 'reardelt' | 'chest' | 'biceps' | 'triceps' | 'core' | 'cardio';
+  | 'quads' | 'hams' | 'calves' | 'sidedelt' | 'reardelt' | 'chest' | 'biceps' | 'triceps' | 'core' | 'cardio' | 'hips';
 export type LoadType = 'barbell' | 'dumbbell' | 'kettlebell' | 'machine' | 'body' | 'time';
 
 export interface Exercise {
@@ -169,6 +169,14 @@ export const EXERCISES: Exercise[] = [
     ['Set the handles at chest height.', 'Bring them together and squeeze.', 'Open until you feel a comfortable stretch.'], 'Letting the weight yank your arms back.'),
   x('calf-machine', 'Machine calf raise', 'machine', [['calfmachine']], 'calves', 'Calves', 'machine', 'calf', 1,
     ['Balls of your feet on the plate.', 'Rise as high as you can and pause.', 'Lower into a full stretch.'], 'Short, bouncing reps.'),
+  x('preacher-curl', 'Preacher curl', 'machine', [['preacher'], ['cablerow', 'cabletower']], 'biceps', 'Biceps', 'machine', 'preacher', 1,
+    ['Rest the backs of your upper arms on the pad.', 'Curl the low pulley bar towards your shoulders.', 'Lower slowly and stop just before your elbows lock.'], 'Dropping the weight and jerking the elbows straight.'),
+  x('cable-crunch', 'Cable crunch', 'machine', [['latpulldown', 'cabletower']], 'core', 'Abs', 'machine', 'cableCrunch', 1,
+    ['Kneel facing the high pulley and hold the handle by your head.', 'Curl your ribs towards your hips.', 'Return slowly without letting the weight pull you up.'], 'Pulling with the arms or sitting back on your heels.'),
+  x('hip-abduction', 'Cable outer thigh raise', 'machine', [['cablerow', 'cabletower']], 'hips', 'Outer hips, Glutes', 'machine', 'hipOut', 1,
+    ['Strap the ankle that is further from the low pulley.', 'Stand tall and hold the frame.', 'Move your leg out to the side, then return slowly. Count reps per leg.'], 'Leaning away to lift the leg higher.'),
+  x('hip-adduction', 'Cable inner thigh pull', 'machine', [['cablerow', 'cabletower']], 'hips', 'Inner thighs', 'machine', 'hipIn', 1,
+    ['Strap the ankle that is nearer to the low pulley.', 'Start with that leg out to the side.', 'Pull it in to meet the other leg, then return slowly. Count reps per leg.'], 'Swinging the leg back in.'),
   x('back-extension', 'Back extension', 'machine', [['backext']], 'hinge', 'Lower back, Glutes, Hamstrings', 'body', 'backExt', 1,
     ['Set the pad just below your hip bones.', 'Fold at the hips with a flat back.', 'Rise until your body is straight.'], 'Bending backwards past straight.'),
 ];

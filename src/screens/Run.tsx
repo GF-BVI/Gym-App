@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { RUN_PLANS, totalSecs, type RunPlan } from '../data/running';
+import { planById, planFor, RUN_PLANS, totalSecs } from '../data/running';
+import { currentFor } from '../logic/goals';
 import { nextRun } from '../logic/coach';
 import { update, useProfile, useStore } from '../logic/store';
 import { uid } from '../logic/trainer';
@@ -28,12 +29,16 @@ export function RunScreen() {
   const s = useStore();
   const me = useProfile();
   const [other, setOther] = useState(false);
-  const plan = RUN_PLANS.find((p) => p.id === s.runPlans[me.id]);
+  const plan = planById(s.runPlans[me.id]);
   const mine = s.runs.filter((r) => r.profileId === me.id).sort((a, b) => b.at.localeCompare(a.at));
   const done = new Set(mine.map((r) => r.planSession));
   const next = nextRun(s, me.id);
-  const choose = (id: RunPlan['id']) => update((x) => ({ runPlans: { ...x.runPlans, [me.id]: id } }));
+  const choose = (id: string) => update((x) => ({ runPlans: { ...x.runPlans, [me.id]: id } }));
   const finished = plan && !next;
+  const goal = s.goals.find((g) => g.profileId === me.id && g.kind === 'distance');
+  const longest = goal ? currentFor(s, me.id, 'distance', goal) ?? 0 : 0;
+  const forGoal = goal && (longest < goal.target || !plan) ? planFor(goal.target, Math.max(longest, finished ? (plan.id === '5k' ? 5 : 10) : 0)) : undefined;
+  const plans = [...RUN_PLANS, ...(goal && goal.target > 10 ? [planById(`long${Math.round(goal.target)}`)!] : [])].sort((a, b) => Number(b.id === forGoal) - Number(a.id === forGoal));
   return (
     <>
       <Band tone="run" title={next ? next.title : finished ? `${plan.name}: done` : 'Start running'}>
@@ -59,8 +64,8 @@ export function RunScreen() {
             </div>
           </section>
         )}
-        {RUN_PLANS.filter((p) => p.id !== plan?.id).map((p) => (
-          <section key={p.id} className="plan"><h2>{p.name}</h2><p>{p.intro} {p.weeks} weeks.</p><button className={plan ? undefined : 'primary'} onClick={() => { choose(p.id); scrollTo(0, 0); }}>{plan ? 'Switch to this plan' : 'Choose this plan'}</button></section>
+        {plans.filter((p) => p.id !== plan?.id).map((p) => (
+          <section key={p.id} className="plan"><h2>{p.name}</h2>{p.id === forGoal && <p><b>Your next step towards {goal!.target} km.</b></p>}<p>{p.intro} {p.weeks} weeks.</p><button className={(forGoal ? p.id === forGoal : !plan) ? 'primary' : undefined} onClick={() => { choose(p.id); scrollTo(0, 0); }}>{plan ? 'Switch to this plan' : 'Choose this plan'}</button></section>
         ))}
         {mine.length > 0 && <section><h2>Recent runs</h2>{mine.slice(0, 5).map((r) => <p className="row" key={r.id}><span>{r.km ? `${r.km} km in ` : ''}{fmtTime(r.secs)} <small>{pace(r.secs, r.km)}</small></span><small>{fmtDate(r.at)}</small></p>)}</section>}
         <section>
@@ -74,7 +79,7 @@ export function RunScreen() {
 
 export function RunTimer({ id }: { id: string }) {
   const me = useProfile();
-  const session = RUN_PLANS.flatMap((p) => p.sessions).find((x) => x.id === id);
+  const session = planById(id.split('-')[0])?.sessions.find((x) => x.id === id);
   const [secs, setSecs] = useState<number | null>(null);
   if (!session) return <RunScreen />;
   if (secs === null) return <Player tone="run" id={`${me.id}-${id}`} steps={session.steps} exit="#run" onDone={setSecs} />;

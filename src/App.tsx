@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { didSaveFail, useStore } from './logic/store';
+import { Body } from './screens/Body';
+import { Goals } from './screens/Goals';
 import { ExerciseDetail, Library } from './screens/Library';
 import { Progress } from './screens/Progress';
 import { RideScreen, RideTimer } from './screens/Ride';
@@ -9,7 +11,7 @@ import { EditPlan, Strength, Workout } from './screens/Strength';
 import { Today } from './screens/Today';
 
 const TABS = [['today', 'Today'], ['strength', 'Strength'], ['run', 'Run'], ['ride', 'Ride'], ['progress', 'Progress']] as const;
-const parent = (r: string) => (/^(library|exercise|edit|workout)/.test(r) ? 'strength' : /^(equipment|profiles)/.test(r) ? 'today' : r);
+const parent = (r: string) => (/^(library|exercise|edit|workout)/.test(r) ? 'strength' : /^(equipment|profiles|goals)/.test(r) ? 'today' : r === 'body' ? 'progress' : r);
 const route = () => location.hash.slice(1) || 'today';
 
 function Screen({ r }: { r: string }) {
@@ -24,6 +26,8 @@ function Screen({ r }: { r: string }) {
     case 'run': return <RunScreen />;
     case 'ride': return <RideScreen />;
     case 'progress': return <Progress />;
+    case 'goals': return <Goals />;
+    case 'body': return <Body />;
     case 'equipment': return <Equipment />;
     case 'profiles': return <Profiles />;
     default: return <Today />;

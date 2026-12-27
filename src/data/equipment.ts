@@ -2,7 +2,7 @@ export type EquipId =
   | 'barbell' | 'ezbar' | 'dumbbells' | 'kettlebell' | 'flatbench' | 'adjbench' | 'rack'
   | 'pullupbar' | 'dipbars' | 'bands'
   | 'smith' | 'latpulldown' | 'cablerow' | 'cabletower' | 'legpress' | 'hacksquat' | 'legext' | 'legcurl'
-  | 'chestpress' | 'shoulderpress' | 'pecdeck' | 'calfmachine' | 'backext'
+  | 'chestpress' | 'shoulderpress' | 'pecdeck' | 'calfmachine' | 'backext' | 'preacher'
   | 'spinbike' | 'treadmill';
 
 export interface EquipmentItem {
@@ -35,8 +35,21 @@ export const EQUIPMENT: EquipmentItem[] = [
   { id: 'pecdeck', name: 'Pec deck', group: 'Home gym machines' },
   { id: 'calfmachine', name: 'Calf raise machine', group: 'Home gym machines' },
   { id: 'backext', name: 'Back extension bench', group: 'Home gym machines' },
+  { id: 'preacher', name: 'Preacher curl pad', group: 'Home gym machines' },
   { id: 'spinbike', name: 'Reebok GSB One bike', group: 'Cardio' },
   { id: 'treadmill', name: 'Treadmill', group: 'Cardio' },
 ];
 
 export const equipmentName = (id: EquipId) => EQUIPMENT.find((e) => e.id === id)?.name ?? id;
+
+/** Home gyms with known stations, so that the name alone is enough. */
+export const KNOWN_GYMS: { match: RegExp; name: string; unlocks: EquipId[]; stackKg: number; source: string; url: string }[] = [
+  {
+    match: /\bhs\b.*(fitness|gym)|club gym|head ?start/i,
+    name: 'HS Fitness Club Gym',
+    unlocks: ['chestpress', 'pecdeck', 'latpulldown', 'cablerow', 'legext', 'legcurl', 'preacher'],
+    stackKg: 60,
+    source: 'PriceCheck listing',
+    url: 'https://www.pricecheck.co.za/offers/150667637/HS+Fitness+Club+Gym',
+  },
+];

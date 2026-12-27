@@ -1,0 +1,123 @@
+import type { BenchmarkId, Person } from '../data/benchmarks';
+import { currentFtp } from './power';
+import { doneSets, maxHistory } from './strength';
+import type { Focus, GoalKind, MeasureId, Measurement, PersonGoal, State } from './types';
+
+export interface GoalDef {
+  name: string;
+  /** The question the trainer asks. */
+  ask: string;
+  now: string;
+  unit: 'km' | 'min' | 'reps' | 's' | 'kg' | 'W' | 'a week' | 'handicap';
+  max: number;
+  benchmark: BenchmarkId;
+  lowerIsBetter?: boolean;
+  exerciseId?: string;
+}
+
+/** Times are stored in seconds and typed in minutes. */
+export const GOAL_KINDS: Record<GoalKind, GoalDef> = {
+  distance: { name: 'Run a distance', ask: 'How many km would you like to run?', now: 'Longest you can run now', unit: 'km', max: 42.2, benchmark: 'distance' },
+  five: { name: '5 km time', ask: 'What 5 km time would you like?', now: 'Your 5 km time now', unit: 'min', max: 120, benchmark: 'five', lowerIsBetter: true },
+  ten: { name: '10 km time', ask: 'What 10 km time would you like?', now: 'Your 10 km time now', unit: 'min', max: 240, benchmark: 'ten', lowerIsBetter: true },
+  court: { name: 'Play each week', ask: 'How many times a week would you like to play?', now: 'Times you play now', unit: 'a week', max: 14, benchmark: 'court' },
+  handicap: { name: 'Golf handicap', ask: 'What handicap would you like to reach?', now: 'Your handicap now', unit: 'handicap', max: 54, benchmark: 'handicap', lowerIsBetter: true },
+  ftp: { name: 'Cycling power', ask: 'What FTP in watts would you like to reach?', now: 'Your FTP now', unit: 'W', max: 600, benchmark: 'ftp' },
+  pullup: { name: 'Pull-ups', ask: 'How many pull-ups in a row would you like to do?', now: 'Pull-ups you can do now', unit: 'reps', max: 100, benchmark: 'pullup', exerciseId: 'pullup' },
+  pushup: { name: 'Push-ups', ask: 'How many push-ups in a row would you like to do?', now: 'Push-ups you can do now', unit: 'reps', max: 300, benchmark: 'pushup', exerciseId: 'pushup' },
+  plank: { name: 'Plank', ask: 'How many seconds would you like to hold a plank?', now: 'Seconds you can hold now', unit: 's', max: 1800, benchmark: 'plank', exerciseId: 'plank' },
+  bench: { name: 'Bench press max', ask: 'What bench press max would you like?', now: 'Your max now', unit: 'kg', max: 400, benchmark: 'bench', exerciseId: 'bench-press' },
+  squat: { name: 'Squat max', ask: 'What squat max would you like?', now: 'Your max now', unit: 'kg', max: 500, benchmark: 'squat', exerciseId: 'back-squat' },
+  deadlift: { name: 'Deadlift max', ask: 'What deadlift max would you like?', now: 'Your max now', unit: 'kg', max: 500, benchmark: 'deadlift', exerciseId: 'deadlift' },
+};
+
+export const FOCUS: Record<Focus, { name: string; goals: GoalKind[] }> = {
+  running: { name: 'Running', goals: ['distance', 'five', 'ten', 'plank'] },
+  tennis: { name: 'Tennis', goals: ['court', 'distance', 'pushup', 'plank'] },
+  padel: { name: 'Padel', goals: ['court', 'distance', 'pushup', 'plank'] },
+  golf: { name: 'Golf', goals: ['handicap', 'court', 'plank', 'deadlift'] },
+  cycling: { name: 'Cycling', goals: ['ftp', 'plank', 'squat'] },
+  fitter: { name: 'Get fitter', goals: ['pushup', 'distance', 'plank'] },
+  stronger: { name: 'Get stronger', goals: ['pullup', 'pushup', 'bench', 'squat', 'deadlift', 'plank'] },
+  muscle: { name: 'Build muscle', goals: ['bench', 'squat', 'deadlift', 'pullup'] },
+};
+
+export function showGoal(kind: GoalKind, value: number) {
+  const u = GOAL_KINDS[kind].unit;
+  if (u === 'min') {
+    const s = Math.round(value);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
+  }
+  const n = Math.round(value * 10) / 10;
+  return u === 'handicap' ? String(n) : `${n} ${u}`;
+}
+
+const monday = (now: Date) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+
+/** Best result on record, or the starting level given with the goal. */
+export function currentFor(state: State, profileId: string, kind: GoalKind, goal?: PersonGoal, now = new Date()): number | null {
+  const def = GOAL_KINDS[kind];
+  const found: number[] = goal?.start !== undefined ? [goal.start] : [];
+  const runs = state.runs.filter((r) => r.profileId === profileId && r.km);
+  if (kind === 'court') {
+    const n = state.courts.filter((c) => c.profileId === profileId && new Date(c.at) >= monday(now)).length;
+    return n;
+  }
+  if (kind === 'handicap') {
+    const logged = state.courts.filter((c) => c.profileId === profileId && c.handicap !== undefined).sort((a, b) => b.at.localeCompare(a.at))[0];
+    return logged?.handicap ?? goal?.start ?? null;
+  }
+  if (kind === 'ftp') return currentFtp(state, profileId)?.watts ?? goal?.start ?? null;
+  if (kind === 'distance') found.push(...runs.map((r) => r.km!));
+  else if (kind === 'five' || kind === 'ten') {
+    const km = kind === 'five' ? 5 : 10;
+    // Logged time covers the whole run, so a longer run counts at its average pace.
+    found.push(...runs.filter((r) => r.km! >= km).map((r) => (r.secs / r.km!) * km));
+  } else if (def.unit === 'kg') found.push(...maxHistory(state, profileId, def.exerciseId!).map((m) => m.kg));
+  else
+    found.push(...state.sessions.filter((s) => s.profileId === profileId)
+      .flatMap((s) => s.items.filter((i) => i.exerciseId === def.exerciseId).flatMap((i) => doneSets(i.log).map((l) => l.reps))));
+  if (!found.length) return null;
+  return def.lowerIsBetter ? Math.min(...found) : Math.max(...found);
+}
+
+export function reached(kind: GoalKind, now: number | null, target: number) {
+  return now !== null && (GOAL_KINDS[kind].lowerIsBetter ? now <= target : now >= target);
+}
+
+/** Share of the way from the starting level to the target, 0 to 1. */
+export function progress(goal: PersonGoal, now: number | null) {
+  if (now === null) return 0;
+  if (reached(goal.kind, now, goal.target)) return 1;
+  const from = GOAL_KINDS[goal.kind].lowerIsBetter ? goal.start ?? now : 0;
+  const share = (now - from) / (goal.target - from);
+  return Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0;
+}
+
+export const MEASURES: Record<MeasureId, { name: string; unit: string; max: number; how?: string }> = {
+  weight: { name: 'Weight', unit: 'kg', max: 400 },
+  waist: { name: 'Waist', unit: 'cm', max: 300, how: 'Midway between your lowest rib and the top of your hip bone, after breathing out.' },
+  hips: { name: 'Hips', unit: 'cm', max: 300, how: 'Around the widest part.' },
+  chest: { name: 'Chest', unit: 'cm', max: 300, how: 'Around the fullest part, arms relaxed.' },
+  arm: { name: 'Upper arm', unit: 'cm', max: 100, how: 'Halfway between shoulder and elbow. Use the same arm each time.' },
+  thigh: { name: 'Thigh', unit: 'cm', max: 150, how: 'Halfway between hip and knee. Use the same leg each time.' },
+  calf: { name: 'Calf', unit: 'cm', max: 100, how: 'Around the widest part.' },
+  neck: { name: 'Neck', unit: 'cm', max: 100, how: 'Just below the Adam\'s apple.' },
+  fat: { name: 'Body fat', unit: '%', max: 75, how: 'Only if your scale or a coach measures it.' },
+};
+export const MEASURE_IDS = Object.keys(MEASURES) as MeasureId[];
+
+export const measurementsOf = (state: State, profileId: string): Measurement[] =>
+  state.measurements.filter((m) => m.profileId === profileId).sort((a, b) => a.at.localeCompare(b.at));
+
+/** Latest value of each measurement. */
+export function bodyNow(state: State, profileId: string): Partial<Record<MeasureId, number>> {
+  return Object.assign({}, ...measurementsOf(state, profileId).map((m) => m.values));
+}
+
+export function personOf(state: State, profileId: string, now = new Date()): Person {
+  const p = state.profiles.find((x) => x.id === profileId);
+  return { age: p?.bornYear ? now.getFullYear() - p.bornYear : undefined, gender: p?.gender, weightKg: bodyNow(state, profileId).weight };
+}

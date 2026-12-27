@@ -1,12 +1,13 @@
-import { RUN_PLANS, type RunSession } from '../data/running';
+import { planById, type RunSession } from '../data/running';
 import { FTP_TEST, WORKOUTS, type Workout } from '../data/rides';
 import { exerciseById } from '../data/exercises';
+import { currentFor, GOAL_KINDS, showGoal } from './goals';
 import { currentFtp } from './power';
 import { bestSet, tidy, workingMax } from './strength';
-import { nextDay } from './trainer';
+import { nextDay, ownedSet } from './trainer';
 import type { State } from './types';
 
-export type Kind = 'strength' | 'run' | 'ride';
+export type Kind = 'strength' | 'run' | 'ride' | 'court';
 export interface Activity { id: string; at: string; kind: Kind }
 
 export const localDay = (at: string | Date) => {
@@ -26,11 +27,11 @@ export function weekStart(at: string | Date) {
 export function activities(state: State, profileId: string): Activity[] {
   const mine = <T extends { profileId: string; id: string; at: string }>(l: T[], kind: Kind) =>
     l.filter((r) => r.profileId === profileId).map((r) => ({ id: r.id, at: r.at, kind }));
-  return [...mine(state.sessions, 'strength'), ...mine(state.runs, 'run'), ...mine(state.rides, 'ride')].sort((a, b) => b.at.localeCompare(a.at));
+  return [...mine(state.sessions, 'strength'), ...mine(state.runs, 'run'), ...mine(state.rides, 'ride'), ...mine(state.courts, 'court')].sort((a, b) => b.at.localeCompare(a.at));
 }
 
 export function nextRun(state: State, profileId: string): RunSession | null {
-  const plan = RUN_PLANS.find((p) => p.id === state.runPlans[profileId]);
+  const plan = planById(state.runPlans[profileId]);
   const done = new Set(state.runs.filter((r) => r.profileId === profileId).map((r) => r.planSession));
   return plan?.sessions.find((s) => !done.has(s.id)) ?? null;
 }
@@ -54,9 +55,9 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
   const lifts = week.filter((a) => a.kind === 'strength').length;
   const day = nextDay(state, profileId);
   const run = nextRun(state, profileId);
-  const bike = state.owned.includes('spinbike');
+  const bike = ownedSet(state).has('spinbike');
 
-  if (since('strength') === 0 || since('run') === 0 || since('ride') === 0) return null;
+  if (all.some((a) => daysAgo(a.at, now) === 0)) return null;
   const options: (Suggestion & { score: number })[] = [];
   if (day && lifts < profile.days)
     options.push({ kind: 'strength', title: day.name, href: '#strength', score: Math.min(since('strength'), 7) + 1,
@@ -66,6 +67,8 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
     const ride = nextRide(state, profileId);
     options.push({ kind: 'ride', title: ride.name, href: '#ride', score: Math.min(since('ride'), 7) - 1, why: ride.purpose });
   }
+  // The person's own sport comes first.
+  options.forEach((o) => { if ((profile.focus === 'running' && o.kind === 'run') || (profile.focus === 'cycling' && o.kind === 'ride')) o.score += 2; });
   // Two strength days in a row are the last choice.
   if (since('strength') === 1) options.forEach((o) => { if (o.kind === 'strength') o.score = -5; });
   options.sort((a, b) => b.score - a.score);
@@ -76,7 +79,11 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
 export function summary(state: State, profileId: string, now = new Date()): string {
   const p = state.profiles.find((x) => x.id === profileId)!;
   const from = new Date(localDay(now).getTime() - 28 * DAY).toISOString();
-  const lines = [`Training summary, last 4 weeks. Goal: ${p.goal}. Strength days per week: ${p.days}.`];
+  const lines = [`Training summary, last 4 weeks. Focus: ${p.focus}. Strength days per week: ${p.days}.`];
+  for (const g of state.goals.filter((x) => x.profileId === profileId)) {
+    const now = currentFor(state, profileId, g.kind, g);
+    lines.push(`Goal: ${GOAL_KINDS[g.kind].name}, target ${showGoal(g.kind, g.target)}${now ? `, now ${showGoal(g.kind, now)}` : ''}`);
+  }
   const sessions = state.sessions.filter((s) => s.profileId === profileId && s.at >= from);
   lines.push(`Strength sessions: ${sessions.length}`);
   for (const id of new Set(sessions.flatMap((s) => s.items.map((i) => i.exerciseId)))) {

@@ -3,9 +3,11 @@
 An installable web app for strength, running and cycling training. Built for Android, in kg, for two people.
 
 - **Strength:** builds a program from your goal and equipment, logs sets, and adjusts weights and reps from what you log.
-- **Library:** 65 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
+- **Library:** 69 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
 - **Running:** guided plans to a first 5 km and a first 10 km.
 - **Cycling:** power test, watt targets, zones, and resistance levels learned from your own bike.
+- **Goals:** targets for running, tennis, padel, golf, cycling, fitness and strength, compared with published figures.
+- **Body:** BMI and measurements over time.
 - **Progress:** history, personal bests, tested and estimated one-rep max, and charts.
 
 All training data stays in the browser on the phone. There is no server or account. Use the backup in Profiles to move it.

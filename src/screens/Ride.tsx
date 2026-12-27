@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FTP_TEST, workoutById, WORKOUTS, type Workout } from '../data/rides';
 import { totalSecs, type Step } from '../data/running';
 import { nextRide } from '../logic/coach';
+import { bodyNow } from '../logic/goals';
 import { BIKE_LEVELS, currentFtp, ftpFrom20, levelFor, zones } from '../logic/power';
 import { update, useProfile, useStore } from '../logic/store';
 import { uid } from '../logic/trainer';
@@ -19,6 +20,7 @@ export function RideScreen() {
   const s = useStore();
   const me = useProfile();
   const ftp = currentFtp(s, me.id);
+  const weight = bodyNow(s, me.id).weight;
   const next = nextRide(s, me.id);
   const rides = s.rides.filter((r) => r.profileId === me.id).sort((a, b) => b.at.localeCompare(a.at));
   const [own, setOwn] = useState<number>();
@@ -30,7 +32,7 @@ export function RideScreen() {
     <>
       <Band tone="ride" title={ftp ? `${ftp.watts} watts` : 'Find your watts'}>
         {ftp
-          ? <p>Your FTP, set {fmtDate(ftp.at)}{me.weightKg ? `. That's ${(ftp.watts / me.weightKg).toFixed(2)} watts per kg` : ''}. Next up: {next.name.toLowerCase()}.</p>
+          ? <p>Your FTP, set {fmtDate(ftp.at)}{weight ? `. That's ${(ftp.watts / weight).toFixed(2)} watts per kg` : ''}. Next up: {next.name.toLowerCase()}.</p>
           : <p>Start with the power test. It sets the watt targets for every ride on your Reebok GSB One.</p>}
         <a className="button light" href={`#timer-ride-${next.id}`}>Start {next.name.toLowerCase()}</a>
       </Band>

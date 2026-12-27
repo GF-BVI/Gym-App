@@ -21,10 +21,10 @@ function joint(a: P, b: P, l1: number, l2: number, side: number): P {
 
 function blend(anim: Anim, t: number): Pose {
   const { a, b } = anim;
-  const opt = (k: 'hand2' | 'foot2') => (a[k] && b[k] ? mix(a[k], b[k], t) : undefined);
+  const opt = (k: 'hand2' | 'foot2', main: 'hand' | 'foot') => (a[k] || b[k] ? mix(a[k] ?? a[main], b[k] ?? b[main], t) : undefined);
   return {
     hip: mix(a.hip, b.hip, t), sh: mix(a.sh, b.sh, t), hand: mix(a.hand, b.hand, t), foot: mix(a.foot, b.foot, t),
-    hand2: opt('hand2'), foot2: opt('foot2'),
+    hand2: opt('hand2', 'hand'), foot2: opt('foot2', 'foot'),
   };
 }
 
@@ -57,7 +57,7 @@ export function FigureFrame({ id, t, props = true }: { id: AnimId; t: number; pr
         <path className="fig-limb" d={path(s, mirror(s), mirror(h), h, s)} />
         {[false, true].map((m) => (
           <g key={String(m)} transform={m ? 'translate(200 0) scale(-1 1)' : undefined}>
-            <path className="fig-limb" d={leg(h, pose.foot, 1)} />
+            <path className="fig-limb" d={leg(h, (m && pose.foot2) || pose.foot, 1)} />
             <path className="fig-limb" d={arm(s, pose.hand, 1)} />
           </g>
         ))}

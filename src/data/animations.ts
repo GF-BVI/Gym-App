@@ -172,6 +172,17 @@ export const ANIMATIONS = {
   },
   crunch: { a: flat([48, 126], [126, 138]), b: { hip: [92, 134], sh: [65, 118], hand: [58, 105], foot: [126, 138] } },
   legRaise: { a: flat([88, 137], [143, 134]), b: flat([88, 137], [98, 83]), knee: -1 },
+  preacher: {
+    a: seated([110, 94]), b: seated([100, 66]), elbow: -1,
+    props: [seat[0], seat[2], { t: 'line', a: [88, 90], b: [106, 102] }, { t: 'line', a: [104, 101], b: [104, 140] }, { t: 'cable', from: [150, 136] }],
+  },
+  cableCrunch: {
+    a: { hip: [96, 112], sh: [98, 80], hand: [108, 64], foot: [70, 137] },
+    b: { hip: [94, 113], sh: [117, 91], hand: [130, 110], foot: [70, 137] },
+    elbow: -1, props: [{ t: 'cable', from: [138, 14] }],
+  },
+  hipOut: { a: front([114, 87], [106, 138]), b: { ...front([114, 87], [130, 129]), foot2: [106, 138] }, front: true, props: [{ t: 'line', a: [40, 20], b: [40, 140] }] },
+  hipIn: { a: { ...front([114, 87], [130, 129]), foot2: [106, 138] }, b: front([114, 87], [106, 138]), front: true, props: [{ t: 'line', a: [160, 20], b: [160, 140] }] },
   backExt: {
     a: { hip: [96, 92], sh: [120, 113], hand: [112, 126], foot: [58, 128] },
     b: { hip: [96, 92], sh: [124, 77], hand: [116, 94], foot: [58, 128] },

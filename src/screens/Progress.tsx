@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { exerciseById } from '../data/exercises';
 import { workoutById } from '../data/rides';
+import { FOCUS } from '../logic/goals';
 import { summary } from '../logic/coach';
 import { update, useProfile, useStore } from '../logic/store';
 import { bestSet, doneSets, maxHistory, sessionVolume, tidy } from '../logic/strength';
@@ -8,7 +9,7 @@ import { Band, Choice, ConfirmButton, fmtDate, fmtTime } from '../ui/kit';
 import { LineChart } from '../ui/LineChart';
 import { pace } from './Run';
 
-type Tab = 'strength' | 'run' | 'ride';
+type Tab = 'strength' | 'run' | 'ride' | 'court';
 
 export function Progress() {
   const s = useStore();
@@ -21,6 +22,8 @@ export function Progress() {
   const runs = mine(s.runs);
   const rides = mine(s.rides);
   const ftps = mine(s.ftps);
+  const courts = mine(s.courts);
+  const caps = courts.filter((c) => c.handicap !== undefined);
   const used = [...new Set([...sessions.flatMap((x) => x.items.map((i) => i.exerciseId)), ...s.oneRms.filter((r) => r.profileId === me.id).map((r) => r.exerciseId)])].filter((id) => exerciseById.has(id));
   const id = used.includes(pick) ? pick : used[0];
   const e = id ? exerciseById.get(id)! : null;
@@ -28,8 +31,8 @@ export function Progress() {
   const best = id ? bestSet(s, me.id, id) : null;
   const weighted = e && e.load !== 'body' && e.load !== 'time';
   const reps = id && !weighted ? sessions.flatMap((x) => x.items.filter((i) => i.exerciseId === id).map((i) => ({ at: x.at, value: Math.max(...i.log.map((l) => l.reps)) }))) : [];
-  const del = (key: 'sessions' | 'runs' | 'rides' | 'ftps', rid: string) => update((x) => ({ [key]: (x[key] as { id: string }[]).filter((r) => r.id !== rid) }));
-  const Del = ({ k, rid }: { k: 'sessions' | 'runs' | 'rides' | 'ftps'; rid: string }) => <ConfirmButton ask="Tap to delete" onConfirm={() => del(k, rid)}>Delete</ConfirmButton>;
+  const del = (key: 'sessions' | 'runs' | 'rides' | 'ftps' | 'courts', rid: string) => update((x) => ({ [key]: (x[key] as { id: string }[]).filter((r) => r.id !== rid) }));
+  const Del = ({ k, rid }: { k: 'sessions' | 'runs' | 'rides' | 'ftps' | 'courts'; rid: string }) => <ConfirmButton ask="Tap to delete" onConfirm={() => del(k, rid)}>Delete</ConfirmButton>;
   const far = runs.reduce((n, r) => Math.max(n, r.km ?? 0), 0);
 
   return (
@@ -40,7 +43,8 @@ export function Progress() {
         </div>
       </Band>
       <main className={`tone-${tab}`}>
-        <Choice label="Show" value={tab} onChange={setTab} options={[['strength', 'Strength'], ['run', 'Running'], ['ride', 'Cycling']]} />
+        <nav className="list links" aria-label="Also track"><a href="#body"><b>Body measurements</b><span>Weight, BMI, waist and more</span></a><a href="#goals"><b>My goals</b><span>{s.goals.filter((g) => g.profileId === me.id).length || 'None yet'}</span></a></nav>
+        <Choice label="Show" value={tab} onChange={setTab} options={[['strength', 'Strength'], ['run', 'Running'], ['ride', 'Cycling'], ...(courts.length ? [['court', 'Sport'] as [Tab, string]] : [])]} />
         {tab === 'strength' && (
           <>
             {e ? (
@@ -72,6 +76,12 @@ export function Progress() {
             {!ftps.length && !rides.length && <p className="note">Your watts show up here after your first ride. <a href="#ride">Go to Ride</a></p>}
             {rides.length > 0 && <section><h2>Ride history</h2>{[...rides].reverse().map((r) => <p className="row" key={r.id}><span>{workoutById(r.workoutId)?.name ?? 'Ride'}{r.avgWatts ? <b> {r.avgWatts} W</b> : ''}{r.peakWatts ? <small> peak {r.peakWatts} W</small> : ''} <small>{fmtDate(r.at)}</small></span><Del k="rides" rid={r.id} /></p>)}</section>}
             {ftps.length > 0 && <section><h2>FTP history</h2>{[...ftps].reverse().map((f) => <p className="row" key={f.id}><span>{f.watts} W <small>{fmtDate(f.at)}</small></span><Del k="ftps" rid={f.id} /></p>)}</section>}
+          </>
+        )}
+        {tab === 'court' && (
+          <>
+            {caps.length > 0 && <LineChart title="Golf handicap" unit="handicap" points={caps.map((c) => ({ at: c.at, value: c.handicap! }))} />}
+            <section><h2>Games and rounds</h2>{[...courts].reverse().map((c) => <p className="row" key={c.id}><span>{FOCUS[c.sport].name}, {c.mins} min{c.handicap !== undefined ? `, handicap ${c.handicap}` : ''} <small>{fmtDate(c.at)}</small></span><Del k="courts" rid={c.id} /></p>)}</section>
           </>
         )}
         <section>
