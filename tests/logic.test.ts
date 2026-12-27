@@ -8,7 +8,7 @@ import { currentFor, goalsFor, progress } from '../src/logic/goals';
 import { planById, planFor, RUN_PLANS, totalSecs } from '../src/data/running';
 import { SPORT_SESSIONS, WARMUPS } from '../src/data/sports';
 import { fitSessions } from '../src/data/fitness';
-import { activities, nextFit, nextRide, suggest, summary, weeklyLoad, zoneMinutes } from '../src/logic/coach';
+import { activities, nextFit, nextRide, suggest, summary, weekDone, weeklyLoad, zoneMinutes } from '../src/logic/coach';
 import { heartRange, maxHeart } from '../src/logic/heart';
 import { coming, dayPlan, testDueIn } from '../src/logic/planner';
 import { WORKOUTS } from '../src/data/rides';
@@ -336,6 +336,31 @@ describe('match planning', () => {
     const court = { id: 'c', profileId: 'p', at: day(0, 8), sport: 'tennis' as const, mins: 20 };
     expect(suggest({ ...base(), courts: [court] }, 'p', now)).not.toBeNull();
     expect(suggest({ ...base(), courts: [{ ...court, mins: 90 }] }, 'p', now)).toBeNull();
+  });
+  it('reaches both weekly numbers when someone follows every suggestion', () => {
+    for (const bike of [true, false]) for (const focus of ['tennis', 'muscle', 'running', 'cycling'] as const)
+      for (const days of [2, 3, 4] as const) for (const fitDays of [0, 1, 2, 3, 4, 5] as const) {
+        const p = { ...person, days, fitDays, focus: [focus] };
+        const s: State = { ...base(), profiles: [p], programs: { p: buildProgram(p, new Set()) }, equipment: bike ? [{ id: 'b', name: 'Bike', unlocks: ['spinbike'] }] : [] };
+        const tag = `${focus} ${days}+${fitDays} bike ${bike}`;
+        let rest = 0;
+        for (let d = 12; d <= 18; d++) for (let n = 0; n < 3; n++) {
+          const at = new Date(2026, 0, d, 9 + n);
+          const next = suggest(s, 'p', at);
+          if (next?.kind === 'plain') { if (!n) rest++; break; }
+          if (!next) break;
+          const log = { id: `${d}-${n}`, profileId: 'p', at: at.toISOString() };
+          if (next.kind === 'strength') s.sessions.push({ ...log, name: 'x', mins: 50, items: [] });
+          if (next.kind === 'run') s.runs.push({ ...log, secs: 3000, workoutId: next.href.replace('#timer-fit-', '') });
+          if (next.kind === 'ride') s.rides.push({ ...log, secs: 3000, workoutId: nextRide(s, 'p', at).id } as State['rides'][number]);
+        }
+        expect(weekDone(s, 'p', new Date(2026, 0, 18, 20)), tag).toMatchObject({ strength: days, fitness: fitDays });
+        expect(rest, tag).toBeGreaterThan(0);
+      }
+  });
+  it('says rest, not fitness, on the day before a match when the fitness days are done', () => {
+    const p = { ...person, fitDays: 0 as const };
+    expect(suggest({ ...base(), profiles: [p], matches: [match('2026-01-15')] }, 'p', now)?.title).toBe('Rest day');
   });
   it('listens to the morning check', () => {
     const check = { id: 'k', profileId: 'p', at: day(0, 7), sleep: 1 as const, energy: 1 as const, legs: 3 as const };

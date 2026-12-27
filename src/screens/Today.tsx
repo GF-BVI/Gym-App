@@ -1,4 +1,4 @@
-import { activities, daysAgo, isLight, suggest, weekStart, type Kind } from '../logic/coach';
+import { activities, daysAgo, isLight, suggest, weekDone, weekStart, type Kind } from '../logic/coach';
 import { coming, sportsOf, testDueIn } from '../logic/planner';
 import { MorningCheck, SportLog } from './Sport';
 import { bodyNow, currentFor, FOCUS, GOAL_KINDS, progress, showGoal } from '../logic/goals';
@@ -38,6 +38,7 @@ export function Today() {
   const week = all.filter((a) => new Date(a.at) >= start).reverse();
   const next = suggest(s, me.id);
   const today = all.filter((a) => daysAgo(a.at) === 0);
+  const done = weekDone(s, me.id);
   const draft = s.drafts[me.id];
   const program = s.programs[me.id];
   const ftp = currentFtp(s, me.id);
@@ -56,12 +57,14 @@ export function Today() {
         <WeekBar kinds={week.map((a) => a.kind)} />
         <h1>{week.length === 0 ? 'Empty bar. Load it up.' : `${week.length} session${week.length > 1 ? 's' : ''} on the bar this week`}</h1>
         <p className="key"><span className="strength">Strength</span><span className="run">Run</span><span className="ride">Ride</span>{week.some((a) => a.kind === 'court') && <span className="court">Sport</span>}</p>
+        <p>Strength {done.strength} of {me.days} days{me.fitDays ? `, fitness ${done.fitness} of ${me.fitDays} days` : ''}</p>
       </header>
       <main>
         {draft && <a className="suggest strength" href="#workout"><small>In progress</small><b>{draft.name}</b><span>Pick up where you left off.</span></a>}
         {!draft && !next && today.some((a) => !isLight(a)) && <div className="suggest plain"><small>Your trainer says</small><b>Done for today</b><span>You logged {new Intl.ListFormat('en').format([...new Set(today.map((a) => WORDS[a.kind]))])}. Eat, sleep and come back tomorrow.</span></div>}
         {!draft && next && <a className={`suggest ${next.kind}`} href={next.href}><small>Your trainer suggests</small><b>{next.title}</b><span>{next.why}</span></a>}
         {!program && <a className="suggest strength" href="#strength"><small>First step</small><b>Get your strength program</b><span>Built from your goal and your equipment.</span></a>}
+        {me.fitDays === undefined && <p className="note">How many days a week do you want fitness training? <a href="#profiles">Choose in your profile</a></p>}
         <MorningCheck />
         {due === 0 && <p className="note">It's six weeks since your last fitness tests. <a href="#tests">Plan a test day</a></p>}
         {goals.length > 0 && (

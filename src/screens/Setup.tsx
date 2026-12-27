@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { Gender } from '../data/benchmarks';
-import { EQUIPMENT, equipmentName, type EquipId } from '../data/equipment';
+import { EQUIPMENT, equipmentName, KNOWN_GYMS, type EquipId } from '../data/equipment';
 import { canDo, EXERCISES } from '../data/exercises';
 import { isHomeGym, knownGym, recognise, splitList } from '../logic/equipment';
+import { doubleDays } from '../logic/coach';
 import { bodyNow, FOCUS, personOf } from '../logic/goals';
 import { addProfile, getState, parseState, removeProfile, setState, update, useProfile, useStore } from '../logic/store';
 import { ownedSet, uid } from '../logic/trainer';
@@ -14,6 +15,8 @@ type Draft = Omit<Profile, 'id'>;
 const FOCUSES = (Object.keys(FOCUS) as Focus[]).map((f): [Focus, string] => [f, FOCUS[f].name]);
 const LEVELS: [1 | 2 | 3, string][] = [[1, 'New to it'], [2, 'Some experience'], [3, 'Experienced']];
 const DAYS: [2 | 3 | 4, string][] = [[2, '2 days'], [3, '3 days'], [4, '4 days']];
+const FIT_DAYS: [0 | 1 | 2 | 3 | 4 | 5, string][] = [[0, 'None'], [1, '1 day'], [2, '2 days'], [3, '3 days'], [4, '4 days'], [5, '5 days']];
+const GROUPS = [...new Set(EQUIPMENT.map((e) => e.group))];
 const GENDERS: [Gender, string][] = [['female', 'Female'], ['male', 'Male'], ['other', 'Other or rather not say']];
 
 /** Weight is saved as a measurement, so that it can be followed over time. */
@@ -23,9 +26,10 @@ export function saveWeight(profileId: string, weight?: number) {
 }
 
 export function ProfileForm({ initial, initialWeight, onSave, action }: { initial?: Draft; initialWeight?: number; onSave: (d: Draft, weight?: number) => void; action: string }) {
-  const [d, set] = useState<Draft>(initial ?? { name: '', focus: [], level: 1, days: 3 });
+  const [d, set] = useState<Draft>(initial ?? { name: '', focus: [], level: 1, days: 3, fitDays: 2 });
   const [weight, setWeight] = useState(initialWeight);
   const ready = d.name.trim().length > 0 && d.focus.length > 0;
+  const doubles = doubleDays(d);
   const year = new Date().getFullYear();
   const age = d.bornYear ? year - d.bornYear : undefined;
   return (
@@ -41,6 +45,8 @@ export function ProfileForm({ initial, initialWeight, onSave, action }: { initia
       <MultiChoice label="What are you training for? Choose all that apply" values={d.focus} options={FOCUSES} onChange={(focus) => set({ ...d, focus })} />
       <Choice label="Strength training experience" value={d.level} options={LEVELS} onChange={(level) => set({ ...d, level })} />
       <Choice label="Strength days a week" value={d.days} options={DAYS} onChange={(days) => set({ ...d, days })} />
+      <Choice label="Fitness days a week" value={d.fitDays as 0 | 1 | 2 | 3 | 4 | 5} options={FIT_DAYS} onChange={(fitDays) => set({ ...d, fitDays })} />
+      <p className="small">Fitness means runs and rides, such as zone 2, zone 3, VO2 max, hills and laps. Matches and rounds come on top. {doubles ? `That is ${d.days + (d.fitDays ?? 0)} sessions a week, so ${doubles === 1 ? 'one day has' : `${doubles} days have`} two sessions and one day stays free for rest.` : 'Your trainer spreads both over the week.'}</p>
       <p className="small">Age, gender, height and weight are optional. They are used for BMI and to compare your goals with published figures, and they stay on this phone.</p>
       {!ready && <p className="small">Add a name and choose at least one thing you train for.</p>}
       <button className="primary" disabled={!ready}>{action}</button>
@@ -80,7 +86,13 @@ function Item({ item }: { item: OwnedEquipment }) {
       {!open ? <button className="link left" onClick={() => setOpen(true)}>Change what it does</button> : (
         <div className="stack">
           {item.unlocks.length > 0 && <div className="actions">{item.unlocks.map((u) => <button key={u} aria-label={`Remove ${equipmentName(u)}`} onClick={() => patch({ unlocks: item.unlocks.filter((o) => o !== u) })}>{equipmentName(u)} ×</button>)}</div>}
-          <label className="field"><span>Type its stations or uses, with commas between</span><span className="input"><input value={text} placeholder="lat pulldown, leg extension, seated row" onChange={(e) => setText(e.target.value)} /></span></label>
+          <label className="field"><span>Choose a station</span>
+            <select value="" onChange={(e) => patch({ unlocks: [...item.unlocks, e.target.value as EquipId] })}>
+              <option value="" disabled>Select a station</option>
+              {GROUPS.map((g) => <optgroup key={g} label={g}>{EQUIPMENT.filter((o) => o.group === g && !item.unlocks.includes(o.id)).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>)}
+            </select>
+          </label>
+          <label className="field"><span>Or type them, with commas between</span><span className="input"><input value={text} placeholder="lat pulldown, leg extension, seated row" onChange={(e) => setText(e.target.value)} /></span></label>
           {missed.length > 0 && <p className="note" role="status">Not recognised: {missed.join(', ')}. Try another name, such as {EQUIPMENT.slice(11, 15).map((e) => e.name.toLowerCase()).join(', ')}.</p>}
           <NumField label="Heaviest weight on its stack (optional)" unit="kg" max={400} value={item.stackKg} onChange={(stackKg) => patch({ stackKg })} />
           <div className="actions"><button disabled={!text.trim()} onClick={addStations}>Add stations</button><button className="link" onClick={() => setOpen(false)}>Close</button></div>
@@ -95,6 +107,20 @@ export function Equipment() {
   const [text, setText] = useState('');
   const owned = ownedSet(s);
   const count = EXERCISES.filter((e) => canDo(e, owned)).length;
+  const [added, setAdded] = useState('');
+  // A typed item such as "Dumbbells 2 to 20 kg" also counts as the one in the drop-down.
+  const has = (name: string) => {
+    const known = EQUIPMENT.find((e) => e.name === name);
+    return s.equipment.some((o) => o.name.toLowerCase() === name.toLowerCase() || (!!known && o.unlocks.length === 1 && o.unlocks[0] === known.id));
+  };
+  const pick = (name: string) => {
+    if (has(name)) return;
+    const gym = knownGym(name);
+    const known = EQUIPMENT.find((e) => e.name === name);
+    update((x) => ({ equipment: [...x.equipment, { id: uid(), name, unlocks: gym?.unlocks ?? (known ? [known.id] : []), stackKg: gym?.stackKg }] }));
+    setAdded(name);
+  };
+  const option = (name: string, label = name) => <option key={name} value={name} disabled={has(name)}>{has(name) ? `${label} (on your list)` : label}</option>;
   const preview = splitList(text).map((name) => ({ name, unlocks: knownGym(name)?.unlocks ?? recognise(name) }));
   const add = () => {
     update((x) => ({
@@ -112,12 +138,23 @@ export function Equipment() {
       </Band>
       <main>
         <section>
-          <h2>List what you have</h2>
+          <h2>Add what you have</h2>
+          <label className="field"><span>Choose your equipment</span>
+            <select value="" onChange={(e) => pick(e.target.value)}>
+              <option value="" disabled>Select an item to add it</option>
+              <optgroup label="Home gyms">{KNOWN_GYMS.map((g) => option(g.name))}{option('Home gym', 'Another home gym')}</optgroup>
+              {GROUPS.map((g) => <optgroup key={g} label={g}>{EQUIPMENT.filter((e) => e.group === g).map((e) => option(e.name))}</optgroup>)}
+            </select>
+          </label>
+          {added && has(added) && <p className="note" role="status">{added} is on your list. Choose another item to add more.</p>}
+          <details>
+          <summary>Not in the list? Type it</summary>
           <form className="stack" onSubmit={(e) => { e.preventDefault(); if (preview.length) add(); }}>
             <label className="field"><span>One item per line, or with commas between</span><textarea rows={4} value={text} placeholder={'Dumbbells 2 to 20 kg\nPull-up bar\nFlat bench'} onChange={(e) => setText(e.target.value)} /></label>
             {preview.length > 0 && <ul className="found" aria-live="polite">{preview.map((p, i) => <li key={i}><b>{p.name}</b> {p.unlocks.length ? <span>{p.unlocks.map((u) => equipmentName(u).toLowerCase()).join(', ')}</span> : <span>{isHomeGym(p.name) ? 'home gym, add its stations next' : 'not recognised, you can explain it next'}</span>}</li>)}</ul>}
             <button className="primary" disabled={!preview.length}>Add to my list</button>
           </form>
+          </details>
         </section>
         <section>
           <h2>On your list</h2>

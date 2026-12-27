@@ -66,6 +66,7 @@ export function RunScreen() {
         {plan && (
           <section>
             <h2>{plan.name}</h2>
+            {me.fitDays !== undefined && me.fitDays < 3 && next && <p className="note">This plan has 3 runs a week, and your profile says {me.fitDays} fitness day{me.fitDays === 1 ? '' : 's'}. The plan will take longer, or you can <a href="#profiles">change your fitness days</a>.</p>}
             <div className="weeks">
               {Array.from({ length: plan.weeks }, (_, w) => (
                 <div key={w}>

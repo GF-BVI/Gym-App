@@ -13,6 +13,8 @@ export interface Profile {
   focus: Focus[];
   level: 1 | 2 | 3;
   days: 2 | 3 | 4;
+  /** Days a week for runs and rides. Profiles made before this question have none. */
+  fitDays?: 0 | 1 | 2 | 3 | 4 | 5;
   /** Kept as a year so that age stays right over time. */
   bornYear?: number;
   gender?: Gender;
