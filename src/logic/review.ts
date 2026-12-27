@@ -3,6 +3,7 @@ import { TESTS } from '../data/tests';
 import { activities, loadOf, weekStart, type Activity } from './coach';
 import { poorCheck } from './planner';
 import { beats, bestSet, loadWords, maxHistory, sessionsWith, tidy } from './strength';
+import { belowTarget, doneVolume, growing, GROUP_NAMES, setTarget, type Volume } from './volume';
 import type { State, TestKind } from './types';
 
 const DAY = 86400000;
@@ -51,7 +52,7 @@ export interface Review {
   sessions: number; strength: number; fitness: number;
   load: number; before: number | null; unrated: number;
   /** Minutes of runs, rides and matches. */
-  active: number;
+  active: number; volume: Volume;
   better: string[]; stuck: string[]; next: string[];
 }
 
@@ -125,8 +126,14 @@ export function weekReview(state: State, profileId: string, week: Date, now = ne
     if (strength < p.days) next.push(`You did ${strength} of ${p.days} strength days. If that happens often, choose fewer days in your profile so that the program fits your week.`);
     if (p.fitDays && fitness < p.fitDays) next.push(`You did ${fitness} of ${p.fitDays} fitness days. An easy 30 minutes counts.`);
   }
+  const volume = doneVolume(done);
+  // After missed days the advice above comes first.
+  if (over && growing(p) && strength >= p.days) {
+    const low = belowTarget(volume, p.level);
+    if (low.length) next.push(`Below your weekly sets for building muscle: ${low.map((m) => `${GROUP_NAMES[m].toLowerCase()} ${tidy(volume[m])} of ${setTarget(m, p.level)}`).join(', ')}. Check the sets per muscle under Strength.`);
+  }
   const unrated = mine.filter((a) => loadOf(a) === null).length;
   if (unrated) next.push(`${unrated} session${unrated === 1 ? ' has' : 's have'} no effort rating or time, so the load is incomplete.`);
   if (!next.length && mine.length) next.push('Nothing to change. Carry on with the plan.');
-  return { from, to, over, sessions: mine.length, strength, fitness, load, before: last.length ? sum(last) : null, unrated, active, better, stuck, next };
+  return { from, to, over, sessions: mine.length, strength, fitness, load, before: last.length ? sum(last) : null, unrated, active, volume, better, stuck, next };
 }

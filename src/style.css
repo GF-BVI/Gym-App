@@ -367,3 +367,6 @@ p.row > b:last-child { white-space: nowrap; }
 .restpick select { width: auto; max-width: 62%; }
 .backups { margin-top: 12px; }
 .taper { display: grid; gap: 10px; justify-items: center; }
+.muscles td div { display: flex; align-items: center; gap: 12px; }
+.muscles .meter { flex: 1; margin: 0; }
+.muscles td div > span:last-child { min-width: 72px; }

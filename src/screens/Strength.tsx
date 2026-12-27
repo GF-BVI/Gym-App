@@ -8,10 +8,12 @@ import { partsFor } from '../data/sports';
 import { swatch } from '../data/bands';
 import { bandKey, bandsFor, barLoadsFor, usesBand } from '../logic/weights';
 import { FOCUS, focusNames } from '../logic/goals';
-import { buildProgram, defaultItem, nextDay, nextTarget, ownedSet, PATTERN_WORDS, sportSlots, startSession, swaps, uid } from '../logic/trainer';
+import { buildProgram, defaultItem, nextDay, nextTarget, ownedSet, PATTERN_WORDS, sportSlots, startSession, swaps, topUp, uid } from '../logic/trainer';
 import type { Band, ExerciseLog, Program, ProgramItem, Session, SetLog } from '../logic/types';
 import { Still } from '../ui/Figure';
 import { Band as Header, ConfirmButton, EffortField, NumField } from '../ui/kit';
+import { MuscleTable, MuscleWhy } from '../ui/MuscleSets';
+import { belowTarget, GROUP_NAMES, growing, plannedVolume, setsIn } from '../logic/volume';
 import { restFor } from '../logic/rest';
 import { useAwake } from '../ui/Player';
 import { RestSelect, startRest, stopRest, undoRest, useRest } from '../ui/Rest';
@@ -88,6 +90,7 @@ export function Strength() {
           </section>
         ))}
         {merged?.map((x) => <SportWhy key={x} sport={x} />)}
+        <WeeklySets program={program} />
         <div className="actions">
           <a className="button" href="#edit-plan">Edit program</a>
           <a className="button" href="#library">Exercise library</a>
@@ -95,6 +98,43 @@ export function Strength() {
         </div>
       </main>
     </>
+  );
+}
+
+/** Weekly sets per muscle in the program, with an offer to fill the gaps. */
+function WeeklySets({ program }: { program: Program }) {
+  const s = useStore();
+  const me = useProfile();
+  const volume = plannedVolume(program.days);
+  if (!program.days.some((d) => d.items.length)) return null;
+  if (!growing(me)) {
+    return (
+      <details>
+        <summary>Sets per muscle</summary>
+        <MuscleTable volume={volume} level={me.level} targets={false} />
+        <p className="small gap">To have your trainer plan enough sets for each muscle, choose "Build muscle" in <a href="#profiles">your profile</a> and build a new program.</p>
+      </details>
+    );
+  }
+  const low = belowTarget(volume, me.level);
+  const names = new Intl.ListFormat('en').format(low.map((m) => GROUP_NAMES[m].toLowerCase()));
+  const fuller = topUp(program, me, ownedSet(s), s);
+  const total = (p: Program) => p.days.reduce((n, d) => n + setsIn(d.items), 0);
+  const more = total(fuller) - total(program);
+  const fresh = fuller.days.flatMap((d, n) => d.items.slice(program.days[n].items.length)).length;
+  return (
+    <section>
+      <h2>Sets per muscle</h2>
+      <MuscleTable volume={volume} level={me.level} targets />
+      <p className="gap">{!low.length ? 'Every muscle reaches its weekly target.' : more > 0 ? `Below target: ${names}.` : `Below target: ${names}. Your sessions are full, or your equipment has no exercise for it. ${me.days < 4 ? 'Another strength day in your profile gives the most room.' : 'Swapping an exercise under Edit program can shift sets to these muscles.'}`}</p>
+      {more > 0 && (
+        <div className="stack">
+          <ConfirmButton className="" ask={`Tap again to add ${more} set${more === 1 ? '' : 's'} a week`} onConfirm={() => update((x) => ({ programs: { ...x.programs, [me.id]: fuller } }))}>Fill the gaps</ConfirmButton>
+          <p className="small">Adds {more} set{more === 1 ? '' : 's'} a week{fresh ? `, including ${fresh} extra exercise${fresh === 1 ? '' : 's'}` : ''}. Nothing you have now is removed.</p>
+        </div>
+      )}
+      <MuscleWhy />
+    </section>
   );
 }
 
@@ -152,6 +192,7 @@ export function EditPlan() {
           </section>
         ))}
         {program.days.length < 7 && <button onClick={() => save([...program.days, { id: uid(), name: `Day ${program.days.length + 1}`, items: [] }])}>Add a day</button>}
+        <WeeklySets program={program} />
       </main>
     </>
   );

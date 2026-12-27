@@ -57,6 +57,8 @@ const S = {
   restMuscle: { name: 'Singer et al. 2024, Frontiers in Sports and Active Living', url: 'https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full' },
   restReview: { name: 'de Salles et al. 2009, Sports Medicine', url: 'https://pubmed.ncbi.nlm.nih.gov/19691365/' },
   restAcsm: { name: 'ACSM position stand 2009', url: 'https://pubmed.ncbi.nlm.nih.gov/19204579/' },
+  halfSets: { name: 'Pelland et al. 2024, weekly sets and frequency (preprint)', url: 'https://sportrxiv.org/index.php/server/preprint/view/460' },
+  weeklySets: { name: 'ACSM resistance training guidelines 2026', url: 'https://acsm.org/resistance-training-guidelines-update-2026/' },
   taper: { name: 'Bosquet et al. 2007, review of tapering', url: 'https://pubmed.ncbi.nlm.nih.gov/17762369/' },
   loadRatio: { name: 'Impellizzeri et al. 2020, limits of load ratios', url: 'https://opus.lib.uts.edu.au/handle/10453/141898' },
   skinfoldHow: { name: 'University of New Mexico, body composition', url: 'https://www.unm.edu/~lkravitz/Article%20folder/bodycomp.html' },

@@ -4,6 +4,7 @@ import { sportsOf } from './planner';
 import { doneSets, roundTo, sessionsWith, tidy, workingMax } from './strength';
 import { bandName, bandsFor, closest, helps, ownLoads } from './weights';
 import { currentFor, GOAL_KINDS } from './goals';
+import { credits, growing, MUSCLES, plannedVolume, setsIn, setTarget } from './volume';
 import type { Band, Focus, PersonGoal, Profile, Program, ProgramDay, ProgramItem, Session, Sport, State, Style } from './types';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -118,10 +119,11 @@ function sportDay(name: string, sports: Sport[], parts: Part[], profile: Profile
     if (at >= 0) { taken.splice(at, 1); return []; }
     used.add(e.id);
     // Getting stronger or building muscle sets the reps of the big lifts.
-    if (heavy && BIG.has(e.pattern)) return [prescribe(e, styleOf(profile.focus), profile.level)];
+    // For muscle, every part starts small, and topUp then gives the sets to the muscles that need them.
+    if (heavy && BIG.has(e.pattern)) { const i = prescribe(e, styleOf(profile.focus), profile.level); return [growing(profile) ? { ...i, sets: 3 } : i]; }
     // Bodyweight versions need more reps to be useful.
     const more = e.load === 'body' && e.pattern !== 'power' ? 5 : 0;
-    return [{ exerciseId: e.id, sets: p.sets, ...(e.load === 'time' && p.max < 15 ? { min: 20, max: 30 } : { min: p.min, max: p.max + more }) }];
+    return [{ exerciseId: e.id, sets: growing(profile) && (e.pattern === 'rotation' || e.pattern === 'core') ? 2 : p.sets, ...(e.load === 'time' && p.max < 15 ? { min: 20, max: 30 } : { min: p.min, max: p.max + more }) }];
   });
   const power = items.filter((i) => exerciseById.get(i.exerciseId)!.pattern === 'power');
   return { id: uid(), name, sports, items: [...power, ...goals, ...items.filter((i) => !power.includes(i))] };
@@ -151,7 +153,7 @@ export function buildProgram(profile: Profile, owned: Set<string>, state?: State
       const goals = wanted.filter(({ e }, i) => wanted.findIndex((w) => w.e.id === e.id) === i).filter((_, i) => n === 2 || i % n === d || (i + 2) % n === d).map((w) => ({ ...w.item }));
       return sportDay(`Full body ${'ABCD'[d]}`, sports, sportParts(sports, d, profile.level, extra), profile, owned, goals);
     });
-    return { id: uid(), createdAt: new Date().toISOString(), days };
+    return grow({ id: uid(), createdAt: new Date().toISOString(), days }, profile, owned, state);
   }
   const plan = TEMPLATES[n].map((t) => ({ name: t.name, goals: [] as ProgramItem[], slots: [...t.slots] }));
 
@@ -182,7 +184,79 @@ export function buildProgram(profile: Profile, owned: Set<string>, state?: State
     }
     return { id: uid(), name: t.name, items };
   });
-  return { id: uid(), createdAt: new Date().toISOString(), days };
+  return grow({ id: uid(), createdAt: new Date().toISOString(), days }, profile, owned, state);
+}
+
+const grow = (p: Program, profile: Profile, owned: Set<string>, state?: State) => (growing(profile) ? topUp(trim(p, profile, state), profile, owned, state) : p);
+
+/** Most work in one session, so that it stays doable. Our own limits. */
+export const DAY_SETS = { 1: 20, 2: 24, 3: 24 } as const;
+const DAY_ITEMS = 9;
+const EXTRA_PATTERNS: Pattern[] = ['hpush', 'chest', 'vpush', 'sidedelt', 'reardelt', 'hpull', 'vpull', 'biceps', 'triceps', 'squat', 'quads', 'hinge', 'hams', 'lunge', 'calves', 'core'];
+
+/** Takes sets off a day that starts over the limit, from the exercise with the most sets and the last one first. */
+function trim(program: Program, profile: Profile, state?: State): Program {
+  const fixed = goalLifts(profile, state);
+  return { ...program, days: program.days.map((d) => {
+    const items = d.items.map((i) => ({ ...i }));
+    while (setsIn(items) > DAY_SETS[profile.level]) {
+      const top = items.filter((i) => !fixed.has(i.exerciseId) && i.sets > 2).reduce<ProgramItem | null>((a, b) => (a && a.sets > b.sets ? a : b), null);
+      if (!top) break;
+      top.sets--;
+    }
+    return { ...d, items };
+  }) };
+}
+/** Lifts with a target of their own keep the sets that target needs. */
+const goalLifts = (profile: Profile, state?: State) => new Set((state?.goals ?? []).filter((g) => g.profileId === profile.id).map((g) => GOAL_KINDS[g.kind].exerciseId));
+
+/**
+ * Adds sets, and exercises where needed, until each muscle gets its weekly sets or the days are full.
+ * Nothing is removed or lowered, so it also works on a program the person has edited.
+ */
+export function topUp(program: Program, profile: Profile, owned: Set<string>, state?: State): Program {
+  const days = program.days.map((d) => ({ ...d, items: d.items.map((i) => ({ ...i })) }));
+  const most = profile.level === 1 ? 4 : 5;
+  const fixed = goalLifts(profile, state);
+  const patternsOf = (items: ProgramItem[]) => items.flatMap((i) => { const e = exerciseById.get(i.exerciseId); return e && e.pattern !== 'core' && e.pattern !== 'power' ? [e.pattern] : []; });
+  // A lower body day stays a lower body day, and the same for upper.
+  const kinds = days.map((d) => { const low = patternsOf(d.items).map((p) => LOWER.has(p)); return low.every(Boolean) ? 'lower' : low.some(Boolean) ? 'full' : 'upper'; });
+  const fits = (p: Pattern, d: number) => p === 'core' || kinds[d] === 'full' || (kinds[d] === 'lower') === LOWER.has(p);
+
+  for (let guard = 0; guard < 200; guard++) {
+    const now = plannedVolume(days);
+    /** Progress towards the targets for each set added. Muscles that are furthest behind count most. */
+    const gain = (e: Exercise, sets: number) => {
+      const c = credits(e);
+      return MUSCLES.reduce((n, m) => {
+        const goal = setTarget(m, profile.level);
+        const short = Math.max(0, goal - now[m]);
+        return n + (Math.min(short, (c[m] ?? 0) * sets) / goal) * (1 + short / goal);
+      }, 0) / sets;
+    };
+    let best: { score: number; run: () => void } | null = null;
+    const offer = (score: number, run: () => void) => { if (score > 1e-6 && score > (best?.score ?? 0)) best = { score, run }; };
+    days.forEach((day, d) => {
+      const room = DAY_SETS[profile.level] - setsIn(day.items);
+      if (!day.items.length || room < 1) return;
+      for (const i of day.items) {
+        const e = exerciseById.get(i.exerciseId);
+        // Emptier days first when it makes no other difference.
+        if (e && i.sets < most && !fixed.has(e.id)) offer(gain(e, 1) * (1 + room / 1000), () => { i.sets++; });
+      }
+      if (room < 3 || day.items.length >= DAY_ITEMS) return;
+      const here = new Set(day.items.map((i) => i.exerciseId));
+      for (const p of EXTRA_PATTERNS) {
+        const e = fits(p, d) ? pick(p, profile, owned, new Set(), here) : null;
+        // Repeating a loaded exercise later in the week beats a new one without weights. It takes longer than an extra set, so it has to add clearly more,
+        // and more still without a weight that can grow.
+        if (e && e.pattern === p) offer(gain(e, 3) * (e.load === 'body' || e.load === 'time' ? 0.55 : 0.75) * (1 + room / 1000), () => { day.items.push({ ...prescribe(e, styleOf(profile.focus), profile.level), sets: 3 }); });
+      }
+    });
+    if (!best) break;
+    (best as { run: () => void }).run();
+  }
+  return { ...program, days };
 }
 
 export const defaultItem = (e: Exercise, profile: Profile) => prescribe(e, styleOf(profile.focus), profile.level);

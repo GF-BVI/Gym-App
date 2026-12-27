@@ -14,6 +14,7 @@ An installable web app for strength, running and cycling training. Built for And
 - **Sport sessions:** golf, tennis and padel share one weekly strength program, with warm-ups and a match log (heart rate, steps, walk, cart or indoor).
 - **Season planner:** matches, races and rides. Hard sessions stay away from them, and a run or ride event gets phases, a rough finish time and a taper with sessions about half as long.
 - **Weekly review:** what improved, what is stuck, active minutes and what to change, with a warning when training load jumps.
+- **Sets per muscle:** counts weekly sets for ten muscle groups, planned and done. With "Build muscle" as a focus, programs aim for around 10 each, within a limit per session.
 - **Rest timer:** rest between sets follows the goal and experience, based on published reviews, with sound and a time of your own for each exercise.
 - **Zones and fitness sessions:** zone 2, zone 3 and VO2 max work, hill repeats and track laps.
 - **Tracking:** effort-based training load, morning check, and fitness tests every six weeks.

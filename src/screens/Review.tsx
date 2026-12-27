@@ -4,6 +4,8 @@ import { weekStart } from '../logic/coach';
 import { HIGH, weekReview, type LoadCheck } from '../logic/review';
 import { useProfile, useStore } from '../logic/store';
 import { Band, fmtDate } from '../ui/kit';
+import { growing } from '../logic/volume';
+import { MuscleTable, MuscleWhy } from '../ui/MuscleSets';
 import { Cite } from '../ui/Scale';
 
 /** Shown when the last seven days are far above what the person is used to. */
@@ -38,6 +40,7 @@ export function Review() {
             <section><h2>What improved</h2>{r.better.length ? list(r.better) : <p>No new bests{r.over ? '' : ' yet'}. That is normal in most weeks.</p>}</section>
             {r.stuck.length > 0 && <section><h2>What is stuck</h2>{list(r.stuck)}</section>}
             <section><h2>What to do next</h2>{list(r.next)}</section>
+            {r.strength > 0 && <section><h2>Sets per muscle</h2><MuscleTable volume={r.volume} level={me.level} targets={growing(me)} /><MuscleWhy /></section>}
             <section>
               <h2>Active minutes</h2>
               <p className="figure-line"><b>{r.active}</b> of 150 minutes</p>
