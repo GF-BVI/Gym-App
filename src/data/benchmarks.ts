@@ -53,6 +53,12 @@ const S = {
   skinfoldWomen: { name: 'Jackson, Pollock and Ward 1980, body density of women', url: 'https://pubmed.ncbi.nlm.nih.gov/7402053/' },
   skinfoldCheck: { name: 'Study comparing caliper equations with DXA scans', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2873181' },
   skinfoldSites: { name: 'Topend Sports, skinfold equations', url: 'https://www.topendsports.com/testing/density-jackson-pollock.htm' },
+  restStrength: { name: 'Grgic et al. 2018, Sports Medicine', url: 'https://pubmed.ncbi.nlm.nih.gov/28933024/' },
+  restMuscle: { name: 'Singer et al. 2024, Frontiers in Sports and Active Living', url: 'https://www.frontiersin.org/articles/10.3389/fspor.2024.1429789/full' },
+  restReview: { name: 'de Salles et al. 2009, Sports Medicine', url: 'https://pubmed.ncbi.nlm.nih.gov/19691365/' },
+  restAcsm: { name: 'ACSM position stand 2009', url: 'https://pubmed.ncbi.nlm.nih.gov/19204579/' },
+  taper: { name: 'Bosquet et al. 2007, review of tapering', url: 'https://pubmed.ncbi.nlm.nih.gov/17762369/' },
+  loadRatio: { name: 'Impellizzeri et al. 2020, limits of load ratios', url: 'https://opus.lib.uts.edu.au/handle/10453/141898' },
   skinfoldHow: { name: 'University of New Mexico, body composition', url: 'https://www.unm.edu/~lkravitz/Article%20folder/bodycomp.html' },
 } satisfies Record<string, Source>;
 export const SOURCES = S;

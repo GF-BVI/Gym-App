@@ -8,10 +8,14 @@ import { FOCUS } from '../logic/goals';
 import { heartRange, maxHeart } from '../logic/heart';
 import { coming, dateKey, daysTo, poorCheck, sportsOf, testDueIn, todaysCheck } from '../logic/planner';
 import { update, useProfile, useStore } from '../logic/store';
+import { settle } from '../logic/timers';
 import { tidy } from '../logic/strength';
 import { uid } from '../logic/trainer';
-import type { Court, GolfMode, Mark, Sport, StatId, TestKind } from '../logic/types';
-import { Band, Choice, ConfirmButton, EffortField, fmtDate, MultiChoice, NumField, PainField } from '../ui/kit';
+import { forecast, isRace, phases, PHASES, planFit } from '../logic/events';
+import { loadCheck } from '../logic/review';
+import { LoadWarning } from './Review';
+import type { Court, EventSport, GolfMode, Mark, MatchDay, Sport, StatId, TestKind } from '../logic/types';
+import { Band, Choice, ConfirmButton, EffortField, fmtDate, fmtTime, MultiChoice, NumField, PainField } from '../ui/kit';
 import { LineChart } from '../ui/LineChart';
 import { Player } from '../ui/Player';
 import { Cite } from '../ui/Scale';
@@ -129,18 +133,25 @@ export function Matches() {
   const s = useStore();
   const me = useProfile();
   const sports = sportsOf(me);
-  const [sport, setSport] = useState<Sport>(sports[0] ?? 'tennis');
+  const [sport, setSportOnly] = useState<EventSport>(() => sports[0] ?? (me.focus.includes('cycling') && !me.focus.includes('running') ? 'cycling' : 'running'));
   const [date, setDate] = useState('');
-  const [big, setBig] = useState<'no' | 'yes'>('no');
+  const [big, setBig] = useState<'no' | 'yes'>(isRace(sport) ? 'yes' : 'no');
+  const [name, setName] = useState('');
+  const [km, setKm] = useState<number>();
+  const race = isRace(sport);
+  const setSport = (x: EventSport) => { setSportOnly(x); setBig(isRace(x) ? 'yes' : 'no'); };
+  const title = (m: MatchDay) => m.name || `${FOCUS[m.sport].name}${isRace(m.sport) ? (m.km ? ` ${tidy(m.km)} km` : ' event') : ''}`;
   const mine = s.matches.filter((m) => m.profileId === me.id && daysTo(m.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
   const main = mine.find((m) => m.big);
   const next = coming(s, me.id, new Date(), 14)[0];
   const weeks = main ? daysTo(main.date) / 7 : 0;
+  const plays = sports.length > 0 || mine.some((m) => !isRace(m.sport));
   return (
     <>
-      <Band tone="ink" title="Season planner" back="#today"><p>{next ? `Next: ${FOCUS[next.sport].name.toLowerCase()} ${when(next.in)}.` : 'Tell your trainer when you play, so hard sessions stay away from match days.'}</p></Band>
+      <Band tone="ink" title="Season planner" back="#today"><p>{next ? `Next: ${FOCUS[next.sport].name.toLowerCase()} ${when(next.in)}.` : 'Add your races and matches, so that your training leads up to them.'}</p></Band>
       <main>
-        {main && (
+        {main && isRace(main.sport) && <RaceCard m={main} title={title(main)} />}
+        {main && !isRace(main.sport) && (
           <section className="note">
             <b>Main event {when(daysTo(main.date))}</b>
             <p>{weeks > 1 ? `Keep building strength for now. Your trainer takes one set off each exercise in the last seven days${weeks > 2 ? `, from ${fmtDate(new Date(new Date(`${main.date}T12:00`).getTime() - 7 * 86400000).toISOString())}` : ''}.` : 'Ease-off week. One set less on each exercise, so you arrive fresh.'}</p>
@@ -153,34 +164,65 @@ export function Matches() {
           <form className="stack" onSubmit={(e) => {
             e.preventDefault();
             if (!date) return;
-            update((x) => ({ matches: [...x.matches, { id: uid(), profileId: me.id, date, sport, big: big === 'yes' }] }));
+            update((x) => ({ matches: [...x.matches, { id: uid(), profileId: me.id, date, sport, big: big === 'yes', ...(race && name.trim() ? { name: name.trim() } : {}), ...(race && km ? { km } : {}) }] }));
             setDate('');
+            setName('');
+            setKm(undefined);
           }}>
-            <Choice label="Sport" value={sport} onChange={setSport} options={[['tennis', 'Tennis'], ['padel', 'Padel'], ['golf', 'Golf']]} />
+            <Choice label="Sport" value={sport} onChange={setSport} options={[['tennis', 'Tennis'], ['padel', 'Padel'], ['golf', 'Golf'], ['running', 'Running'], ['cycling', 'Cycling']]} />
+            {race && <div className="two"><label className="field"><span>Name (optional)</span><span className="input"><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></span></label><NumField label="Distance" unit="km" max={400} value={km} onChange={setKm} /></div>}
             <label className="field"><span>Date</span><span className="input"><input type="date" min={dateKey(new Date())} value={date} onChange={(e) => setDate(e.target.value)} /></span></label>
-            <Choice label="How important is it?" value={big} onChange={setBig} options={[['no', 'Normal game'], ['yes', 'Main event']]} />
+            <Choice label="How important is it?" value={big} onChange={setBig} options={[['no', race ? 'Just for training' : 'Normal game'], ['yes', 'Main event']]} />
             <button className="primary" disabled={!date}>Add to planner</button>
           </form>
         </section>
-        {mine.length > 0 && <section><h2>Coming up</h2>{mine.map((m) => <p className="row" key={m.id}><span>{FOCUS[m.sport].name}{m.big ? ', main event' : ''} <small>{fmtDate(`${m.date}T12:00`)}, {when(daysTo(m.date))}</small></span><ConfirmButton ask="Tap to delete" onConfirm={() => update((x) => ({ matches: x.matches.filter((o) => o.id !== m.id) }))}>Delete</ConfirmButton></p>)}</section>}
+        {mine.length > 0 && <section><h2>Coming up</h2>{mine.map((m) => <p className="row" key={m.id}><span>{title(m)}{m.big ? ', main event' : ''} <small>{fmtDate(`${m.date}T12:00`)}, {when(daysTo(m.date))}</small></span><ConfirmButton ask="Tap to delete" onConfirm={() => update((x) => ({ matches: x.matches.filter((o) => o.id !== m.id) }))}>Delete</ConfirmButton></p>)}</section>}
         <section>
           <h2>How your trainer uses this</h2>
           <ul>
+            <li>Before a main run or ride event, runs and rides get about half as long: for one week, or two when you run more than 10 km or ride more than 60 km. They keep their usual speed until the last two days, which are easy and without strength work. Strength loses one set per exercise. A review of studies with competitive athletes found that two weeks with 41 to 60% less training worked best. The one-week version is our own rule for short events. <Cite s={SOURCES.taper} /></li>
+            <li>Three easy days after a main run or ride event.</li>
             <li>No strength work or hard cardio the day before a match, so your last hard session is at least two days earlier.</li>
             <li>An easier day after a hard match.</li>
             <li>If you play so often that no free days are left, strength moves to the day before a normal game, with one set less.</li>
           </ul>
-          <p className="small">These are coaching rules, not study results. They follow a pattern from published interviews: heavier work early in a tournament week, lighter work close to play. Sources: <Cite s={SOURCES.scheffler} />, <Cite s={SOURCES.coello} /></p>
+          <p className="small">The rules for matches are coaching rules, not study results. They follow a pattern from published interviews: heavier work early in a tournament week, lighter work close to play. Sources: <Cite s={SOURCES.scheffler} />, <Cite s={SOURCES.coello} /></p>
         </section>
-        {(sports.length ? sports : [sport]).map((x) => <p key={x}><a className="button" href={`#timer-warm-${x}`}>{FOCUS[x].name} warm-up</a></p>)}
+        {plays && (sports.length ? sports : SPORTS.filter((x) => mine.some((m) => m.sport === x))).map((x) => <p key={x}><a className="button" href={`#timer-warm-${x}`}>{FOCUS[x].name} warm-up</a></p>)}
       </main>
     </>
   );
 }
 
+const SPORTS: Sport[] = ['tennis', 'padel', 'golf'];
+
+/** The way to a run or ride event: phases, the plan and a rough finish time. */
+function RaceCard({ m, title }: { m: MatchDay; title: string }) {
+  const s = useStore();
+  const me = useProfile();
+  const left = daysTo(m.date);
+  const list = phases(m, left);
+  const now = list[0];
+  const on = (daysBefore: number) => fmtDate(new Date(new Date(`${m.date}T12:00`).getTime() - daysBefore * 86400000).toISOString());
+  const fit = m.sport === 'running' ? planFit(s, me.id, left) : null;
+  const time = m.sport === 'running' ? forecast(s, me.id, m.km) : null;
+  return (
+    <section className="note">
+      <h2>{title} {when(left)}</h2>
+      {left > 0 && <p><b>Now: {PHASES[now.id].name}.</b> {PHASES[now.id].text}</p>}
+      {left > 0 && <table><thead><tr><th>Phase</th><th>From</th><th>Until</th></tr></thead><tbody>{list.map((p, i) => <tr key={p.id} aria-current={i === 0 ? 'step' : undefined}><td>{PHASES[p.id].name}</td><td>{i === 0 ? 'Now' : on(p.from)}</td><td>{on(p.to)}</td></tr>)}</tbody></table>}
+      {time && <p className="gap">On today's form: about <b>{fmtTime(time.secs)}</b> for {tidy(m.km!)} km, estimated from {time.from === 'test' ? 'your 12-minute test' : 'your best 5 km'}. Source: <Cite s={SOURCES.raceTimes} /></p>}
+      {m.sport === 'running' && left > 0 && (fit
+        ? <p className="gap">{fit.name} has {fit.left} run{fit.left === 1 ? '' : 's'} left. {fit.aWeek > 4 ? `That would take ${fit.aWeek} runs a week, which is too many. Don't rush it: pick the long runs, or a shorter plan.` : `${fit.aWeek} run${fit.aWeek === 1 ? '' : 's'} a week gets you there in time.`}</p>
+        : <p className="gap"><a href="#run">Choose a running plan</a> to fill these weeks.</p>)}
+      <p className="small">The dates of the phases are our own rule.</p>
+    </section>
+  );
+}
+
 export function WarmUp({ sport }: { sport: Sport }) {
   const me = useProfile();
-  return <Player tone="strength" id={`${me.id}-warm-${sport}`} steps={WARMUPS[sport]} exit="#matches" endNote="You're warm. Go and play, or start your session." endLabel="Done" onDone={() => { location.hash = '#today'; }} />;
+  return <Player tone="strength" id={`${me.id}-warm-${sport}`} steps={WARMUPS[sport]} exit="#matches" endNote="You're warm. Go and play, or start your session." endLabel="Done" onDone={() => { settle(`${me.id}-warm-${sport}`); location.hash = '#today'; }} />;
 }
 
 /** Why a sport session looks the way it does, with its sources. */
@@ -303,6 +345,7 @@ export function LoadView() {
     <>
       {weeks.some((w) => w.load) ? (
         <>
+          <LoadWarning check={loadCheck(s, me.id)} />
           <p className="figure-line"><b>{now!.load.toLocaleString()}</b> training load this week</p>
           <LineChart title="Training load per week" unit="load" points={weeks.map((w) => ({ at: w.at, value: w.load, note: 'week starting' }))} />
         </>

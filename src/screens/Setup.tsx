@@ -6,13 +6,14 @@ import { canDo, EXERCISES } from '../data/exercises';
 import { isHomeGym, knownGym, recognise, splitList } from '../logic/equipment';
 import { doubleDays } from '../logic/coach';
 import { bodyNow, FOCUS, personOf } from '../logic/goals';
-import { addProfile, getState, parseState, removeProfile, setState, update, useProfile, useStore } from '../logic/store';
+import { addProfile, getState, removeProfile, update, useProfile, useStore } from '../logic/store';
 import { ownedSet, uid } from '../logic/trainer';
 import { tidy } from '../logic/strength';
 import { barLoads, dumbbellLoads, bandKey, KETTLEBELL_SIZES, PLATE_SIZES } from '../logic/weights';
 import { BAND_COLORS, swatch } from '../data/bands';
 import type { Band as ResistanceBand, Focus, OwnedEquipment, Profile, Weights } from '../logic/types';
 import { BmiLine } from './Body';
+import { BackupSection, DataProblem, Restore } from '../ui/Safety';
 import { Band, Choice, ConfirmButton, MultiChoice, NumField } from '../ui/kit';
 
 type Draft = Omit<Profile, 'id'>;
@@ -62,7 +63,11 @@ export function Welcome() {
   return (
     <>
       <Band tone="ink" title="Set up your trainer"><p>Start with your own profile. You can add your partner's after this.</p></Band>
-      <main><ProfileForm action="Continue to goals" onSave={(d, w) => { saveWeight(addProfile(d), w); location.hash = '#goals'; }} /></main>
+      <main>
+        <DataProblem />
+        <details className="block"><summary>I have a backup</summary><Restore /></details>
+        <ProfileForm action="Continue to goals" onSave={(d, w) => { saveWeight(addProfile(d), w); location.hash = '#goals'; }} />
+      </main>
     </>
   );
 }
@@ -282,24 +287,6 @@ export function Profiles() {
   const me = useProfile();
   const [adding, setAdding] = useState(false);
   const [note, setNote] = useState('');
-  const [paste, setPaste] = useState('');
-  const backup = () => JSON.stringify(getState());
-  const load = (text: string) => {
-    const next = parseState(text);
-    if (!next || !next.profiles.length) return setNote('That is not a Gym App backup. Nothing was changed.');
-    setState(next);
-    setNote('Backup restored.');
-    setPaste('');
-  };
-  const save = async () => {
-    const file = new File([backup()], `gym-app-${new Date().toLocaleDateString('sv')}.json`, { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file);
-    a.download = file.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    setNote('Backup file created. Check your downloads.');
-  };
   return (
     <>
       <Band tone="ink" title="Profiles and backup" back="#today"><p>Each profile has its own program, records and plans.</p></Band>
@@ -323,21 +310,7 @@ export function Profiles() {
           </section>
         )}
         {note && <p className="note" role="status">{note}</p>}
-        <section>
-          <h2>Backup</h2>
-          <p>Everything is stored on this phone only. Progress photos have <a href="#body-photos">their own backup</a>. Save a backup now and then, and use it to move to a new phone.</p>
-          <div className="actions">
-            {import.meta.env.MODE !== 'preview' && <button onClick={save}>Save backup file</button>}
-            <button onClick={() => navigator.clipboard.writeText(backup()).then(() => setNote('Backup copied.'), () => setNote('Copying was blocked. Use the backup file instead.'))}>Copy backup</button>
-          </div>
-          <details>
-            <summary>Restore a backup</summary>
-            <p>This replaces everything on this phone, for all profiles.</p>
-            <label className="field"><span>Backup file</span><input type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPaste(await f.text()); }} /></label>
-            <label className="field"><span>Or paste it here</span><textarea rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} /></label>
-            {paste && <ConfirmButton className="" ask="Tap again to replace everything" onConfirm={() => load(paste)}>Restore</ConfirmButton>}
-          </details>
-        </section>
+        <BackupSection />
         <section>
           <h2>Remove {me.name}</h2>
           <p>Deletes this profile and all its records from this phone.</p>

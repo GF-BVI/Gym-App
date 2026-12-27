@@ -12,7 +12,9 @@ An installable web app for strength, running and cycling training. Built for And
 - **From my watch:** reads Samsung Health screenshots and GPX files on the phone. Shows up in Android's share menu.
 - **Cycling:** power test, watt targets, zones, and resistance levels learned from your own bike.
 - **Sport sessions:** golf, tennis and padel share one weekly strength program, with warm-ups and a match log (heart rate, steps, walk, cart or indoor).
-- **Season planner:** match days and main events, with hard sessions kept away from them.
+- **Season planner:** matches, races and rides. Hard sessions stay away from them, and a run or ride event gets phases, a rough finish time and a taper with sessions about half as long.
+- **Weekly review:** what improved, what is stuck, active minutes and what to change, with a warning when training load jumps.
+- **Rest timer:** rest between sets follows the goal and experience, based on published reviews, with sound and a time of your own for each exercise.
 - **Zones and fitness sessions:** zone 2, zone 3 and VO2 max work, hill repeats and track laps.
 - **Tracking:** effort-based training load, morning check, and fitness tests every six weeks.
 - **Equipment and weekly plan:** pick equipment from a drop-down list, including the HS Fitness Club Gym, or type it. Choose strength days and fitness days a week.
@@ -21,11 +23,11 @@ An installable web app for strength, running and cycling training. Built for And
 - **Body:** left and right tape measurements, calipers, BMI, lean mass and other calculated values with graphs, targets with dates, and progress photos.
 - **Progress:** history, personal bests, tested and estimated one-rep max, and charts.
 
-All training data stays in the browser on the phone. There is no server or account. Progress photos have their own backup file.
+All training data stays in the browser on the phone. There is no server or account.
 
 Online services are used only after the person agrees: OpenStreetMap for street maps, FOSSGIS routing for paths, and Terrain Tiles on Amazon for heights.
 
-To back up everything else, use the backup in Profiles.
+The backup file in Profiles holds everything, photos included, and the app reminds you after 30 days. Damaged records are left out when the app starts, and the original text is kept on the phone.
 
 ## Develop
 

@@ -383,7 +383,7 @@ export function BodyPhotos() {
         {photos && !same.length && <p className="note">No {pose} photos yet.</p>}
         <section>
           <h2>Photo backup</h2>
-          <p>Photos are not part of the normal backup in Profiles, because they are too big for it. They have their own file.</p>
+          <p>The backup file in <a href="#profiles">Profiles</a> includes the photos of everyone on this phone. This one holds only your photos.</p>
           <div className="actions">
             {import.meta.env.MODE !== 'preview' && <button disabled={!photos?.length} onClick={() => void backup()}>Save photo backup</button>}
             <label className="button pick">Restore photos<input type="file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const n = await restorePhotos(await f.text(), me.id).catch(() => null); setNote(n === null ? 'That is not a Gym App photo backup.' : `${n} photo${n === 1 ? '' : 's'} restored for ${me.name}.`); void load(); }} /></label>

@@ -1,22 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { totalSecs, type Step } from '../data/running';
+import { restoreClock, storeClock, type Clock } from '../logic/timers';
 import { ConfirmButton, fmtTime } from './kit';
-
-const KEY = 'gym-app-timer';
-
-/** Wall-clock based, so it stays right when the phone sleeps or reloads the page. */
-export interface Clock { id: string; before: number; since: number | null; skipped: number; extra: Record<number, number> }
-
-export function restoreClock(id: string): Clock {
-  try {
-    const c = JSON.parse(localStorage.getItem(KEY) ?? '') as Clock;
-    if (c.id === id && c.extra) return c;
-  } catch { /* nothing saved */ }
-  return { id, before: 0, since: null, skipped: 0, extra: {} };
-}
-export const storeClock = (c: Clock | null) => {
-  try { if (c) localStorage.setItem(KEY, JSON.stringify(c)); else localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
-};
 
 /** "2 minutes 30 seconds", for the voice. */
 const spoken = (secs: number) => {
@@ -42,8 +27,10 @@ export function useAwake(running: boolean) {
   }, [running]);
 }
 
-export function Player({ id, steps: base, target, onDone, exit, tone, endNote, endLabel = 'Save', live, onRun, onStep }: {
+export function Player({ id, steps: base, target, onDone, exit, tone, endNote, endLabel = 'Save', intro, live, onRun, onStep }: {
   id: string; steps: Step[]; target?: (s: Step) => ReactNode; onDone: (secs: number) => void; exit: string; tone: string; endNote?: string; endLabel?: string;
+  /** Shown until the clock starts. */
+  intro?: ReactNode;
   /** Shown under the clock for the whole session. */
   live?: (step: Step | null, running: boolean, voice: boolean) => ReactNode;
   /** Told when the clock starts or stops, with the seconds so far. */
@@ -127,7 +114,14 @@ export function Player({ id, steps: base, target, onDone, exit, tone, endNote, e
     const gap = to - elapsed;
     setClock({ ...clock, before: to, since: running ? Date.now() : null, skipped: clock.skipped + gap });
   };
-  const finish = () => { storeClock(null); onStep?.(-1, elapsed - clock.skipped); onDone(Math.max(0, Math.round(elapsed - clock.skipped))); };
+  const finish = () => {
+    const secs = Math.max(0, Math.round(elapsed - clock.skipped));
+    // Kept until the person saves or discards it, so that a reload can't lose the session.
+    storeClock({ ...clock, before: elapsed, since: null, ended: secs });
+    onRun?.(false, elapsed);
+    onStep?.(-1, elapsed - clock.skipped);
+    onDone(secs);
+  };
   const next = steps[i + 1];
 
   return (
@@ -139,6 +133,7 @@ export function Player({ id, steps: base, target, onDone, exit, tone, endNote, e
       <div className="player-main">
         <h1>{over ? 'Finished' : step.label}</h1>
         <p className="clock" role="timer">{over ? fmtTime(elapsed - clock.skipped) : fmtTime(Math.ceil(left))}</p>
+        {elapsed === 0 && intro}
         {!over && target?.(step)}
         {live?.(over ? null : step, running, voice)}
         <p className="next">{over ? endNote ?? 'Save it to your progress.' : next ? `Next: ${next.label}, ${fmtTime(next.secs)}` : 'Last part'}</p>

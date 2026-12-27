@@ -19,10 +19,13 @@ import { EditPlan, Strength, Workout } from './screens/Strength';
 import { Matches, Tests, WarmUp, Zones } from './screens/Sport';
 import { WARMUPS } from './data/sports';
 import type { Sport } from './logic/types';
+import { Review } from './screens/Review';
 import { Today } from './screens/Today';
+import { RestBar } from './ui/Rest';
+import { DataProblem } from './ui/Safety';
 
 const TABS = [['today', 'Today'], ['strength', 'Strength'], ['run', 'Run'], ['ride', 'Ride'], ['body', 'Body'], ['progress', 'Progress']] as const;
-const parent = (r: string) => (/^(library|exercise|edit|workout)/.test(r) ? 'strength' : /^(equipment|profiles|goals|matches)/.test(r) ? 'today' : r.startsWith('body') ? 'body' : r === 'tests' ? 'progress' : /^(run|zones|coach|plan|route|shot|hill|field)/.test(r) ? 'run' : r);
+const parent = (r: string) => (/^(library|exercise|edit|workout)/.test(r) ? 'strength' : /^(equipment|profiles|goals|matches)/.test(r) ? 'today' : r.startsWith('body') ? 'body' : r === 'tests' || r === 'review' ? 'progress' : /^(run|zones|coach|plan|route|shot|hill|field)/.test(r) ? 'run' : r);
 const route = () => location.hash.slice(1) || 'today';
 
 function Screen({ r }: { r: string }) {
@@ -55,6 +58,7 @@ function Screen({ r }: { r: string }) {
     case 'shot': return <ShotScreen />;
     case 'ride': return <RideScreen />;
     case 'progress': return <Progress />;
+    case 'review': return <Review />;
     case 'goals': return <Goals />;
     case 'matches': return <Matches />;
     case 'tests': return <Tests />;
@@ -82,7 +86,9 @@ export function App() {
   return (
     <>
       {didSaveFail() && <p className="note alert" role="alert">This browser isn't saving your data. Free up space or leave private browsing before you log anything.</p>}
+      {r === 'today' && <DataProblem />}
       <Screen key={s.activeId} r={r} />
+      {!r.startsWith('timer-') && <RestBar />}
       {!r.startsWith('timer-') && (
         <nav className="tabs" aria-label="Main">
           {TABS.map(([id, name]) => <a key={id} href={`#${id}`} className={id} aria-current={parent(r) === id ? 'page' : undefined}>{name}</a>)}

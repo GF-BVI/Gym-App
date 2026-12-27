@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { hillSteps, SPRINTS } from '../data/fitness';
 import { totalSecs } from '../data/running';
 import { getState, update, useProfile, useStore } from '../logic/store';
-import type { Track } from '../logic/track';
+import type { End } from '../logic/timers';
 import { uid } from '../logic/trainer';
 import type { Hill } from '../logic/types';
 import { Band, Choice, ConfirmButton, fmtTime, NumField } from '../ui/kit';
-import { addRun, gpsKm, gpsPart, GuidedRun, RunForm, RunScreen } from './Run';
+import { Discard, gpsKm, gpsPart, GuidedRun, RunForm, RunScreen, saveEnd, useEnd } from './Run';
 
 export const slopeOf = (h: Pick<Hill, 'metres' | 'climb'>) => h.climb / h.metres;
 const percent = (n: number) => `${(n * 100).toFixed(1)}%`;
@@ -94,15 +94,15 @@ export function HillTimer({ code }: { code: string }) {
   const me = useProfile();
   const [id, metres, reps] = [code.split('-')[0], Number(code.split('-')[1]), Number(code.split('-')[2])];
   const [h] = useState(() => getState().hills.find((x) => x.id === id));
-  const [end, setEnd] = useState<{ secs: number; track: Track } | null>(null);
+  const [end, setEnd] = useEnd(`${me.id}-hill-${code}`);
   if (!h || !(metres >= 30 && metres <= 400) || !(reps >= 1 && reps <= 20)) return <RunScreen />;
   const slope = slopeOf(h);
-  if (!end) return <GuidedRun id={`${me.id}-hill-${code}`} steps={hillSteps(metres, reps, slope)} onDone={(secs, track) => setEnd({ secs, track })}
+  if (!end) return <GuidedRun id={`${me.id}-hill-${code}`} steps={hillSteps(metres, reps, slope)} onDone={setEnd}
     target={(st) => <p className="target"><small>{st.kind === 'work' ? `${percent(slope)} on average. Drive your arms and stay tall.` : st.kind === 'rest' ? 'Full rest. Get back to the bottom before you go again.' : 'Easy and relaxed.'}</small></p>} />;
-  return <HillDone h={h} metres={metres} reps={reps} end={end} />;
+  return <HillDone timer={`${me.id}-hill-${code}`} h={h} metres={metres} reps={reps} end={end} />;
 }
 
-function HillDone({ h, metres, reps, end }: { h: Hill; metres: number; reps: number; end: { secs: number; track: Track } }) {
+function HillDone({ timer, h, metres, reps, end }: { timer: string; h: Hill; metres: number; reps: number; end: End }) {
   const me = useProfile();
   const [done, setDone] = useState<number | undefined>(reps);
   const n = done ?? 0;
@@ -112,8 +112,9 @@ function HillDone({ h, metres, reps, end }: { h: Hill; metres: number; reps: num
       <Band tone="run" title="Well run"><p>{h.name}, {fmtTime(end.secs)} in total.</p></Band>
       <main>
         <NumField whole label="Sprints finished" unit="" max={20} value={done} onChange={setDone} />
-        <RunForm title="Save this session" from={{ type: 'sprint', secs: end.secs, km: gpsKm(end.track) }}
-          onSave={(r) => addRun(me.id, r, { ...gpsPart(end.track), workoutId: 'hills-own', ...(n ? { climb: Math.round(n * metres * slope), hill: { name: h.name, metres, reps: n, slope: Math.round(slope * 1000) / 1000 } } : {}) })} />
+        <RunForm title="Save this session" from={{ type: 'sprint', secs: end.secs, at: end.at, km: gpsKm(end.track) }}
+          onSave={(r) => saveEnd(timer, me.id, r, { ...gpsPart(end.track), workoutId: 'hills-own', ...(n ? { climb: Math.round(n * metres * slope), hill: { name: h.name, metres, reps: n, slope: Math.round(slope * 1000) / 1000 } } : {}) })} />
+        <Discard id={timer} what="session" />
       </main>
     </>
   );

@@ -45,6 +45,25 @@ export async function shrink(file: Blob, most = 1400): Promise<Blob> {
 
 const asText = (b: Blob) => new Promise<string>((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result as string); r.onerror = () => fail(r.error); r.readAsDataURL(b); });
 
+interface Packed { id: string; profileId: string; at: string; pose: Pose; data: string }
+/** Photos of every profile as text, for the full backup file. */
+export async function allPhotos(): Promise<Packed[]> {
+  if (typeof indexedDB === 'undefined') return [];
+  const list = await run<Photo[]>('readonly', (s) => s.getAll());
+  return Promise.all(list.map(async ({ blob, ...p }) => ({ ...p, data: await asText(blob) })));
+}
+/** Puts photos from a full backup back under their own profiles. Returns how many. */
+export async function putPhotos(list: unknown[], profiles: Set<string>): Promise<number> {
+  let n = 0;
+  for (const x of list as Packed[]) {
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(x?.data);
+    if (!m || typeof x.id !== 'string' || !profiles.has(x.profileId) || !['front', 'side', 'back'].includes(x.pose) || Number.isNaN(Date.parse(x.at))) continue;
+    await savePhoto({ id: x.id, profileId: x.profileId, at: x.at, pose: x.pose, blob: new Blob([Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }) });
+    n++;
+  }
+  return n;
+}
+
 export async function photoBackup(profileId: string): Promise<Blob> {
   const photos = await Promise.all((await photosOf(profileId)).map(async ({ blob, ...p }) => ({ ...p, data: await asText(blob) })));
   return new Blob([JSON.stringify({ gymAppPhotos: 1, photos })], { type: 'application/json' });

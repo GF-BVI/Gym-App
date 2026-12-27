@@ -5,11 +5,10 @@ import { totalSecs, type Step } from '../data/running';
 import { currentFor } from '../logic/goals';
 import { sportsOf } from '../logic/planner';
 import { getState, update, useProfile, useStore } from '../logic/store';
-import type { Track } from '../logic/track';
 import { Band, Choice, fmtTime, NumField } from '../ui/kit';
 import { CourtGround, EightGround, LinesGround } from '../ui/Ground';
 import { Cite } from '../ui/Scale';
-import { addRun, gpsKm, gpsPart, GuidedRun, RunForm, RunScreen } from './Run';
+import { Discard, gpsKm, gpsPart, GuidedRun, RunForm, RunScreen, saveEnd, useEnd } from './Run';
 
 const mins = (steps: Step[]) => `${Math.round(totalSecs(steps) / 60)} min with warm-up`;
 const Counts = ({ label, value, onChange, of }: { label: string; value: number; onChange: (n: number) => void; of: number[] }) => <Choice label={label} value={value} onChange={onChange} options={of.map((n) => [n, String(n)])} />;
@@ -159,7 +158,7 @@ function planOf(code: string, profileId: string): Plan | null {
 export function FieldTimer({ code }: { code: string }) {
   const me = useProfile();
   const [plan] = useState(() => planOf(code, me.id));
-  const [end, setEnd] = useState<{ secs: number; track: Track } | null>(null);
+  const [end, setEnd] = useEnd(`${me.id}-field-${code}`);
   if (!plan) return <RunScreen />;
   const { court } = plan;
   const target = (st: Step) => {
@@ -168,13 +167,14 @@ export function FieldTimer({ code }: { code: string }) {
     return <p className="target"><small>{st.kind === 'work' ? 'Strong and tall. Slow down gently after the line.' : st.kind === 'rest' ? 'Breathe and shake your legs loose.' : 'Easy and relaxed.'}</small></p>;
   };
   // GPS is too rough to measure steps between cones.
-  if (!end) return <GuidedRun id={`${me.id}-field-${code}`} steps={plan.steps} target={target} noGps={!!court} onDone={(secs, track) => setEnd({ secs, track })} />;
+  if (!end) return <GuidedRun id={`${me.id}-field-${code}`} steps={plan.steps} target={target} noGps={!!court} onDone={setEnd} />;
   return (
     <>
       <Band tone="run" title="Well run"><p>{plan.name}, {fmtTime(end.secs)} in total.</p></Band>
       <main>
-        <RunForm title="Save this session" from={{ type: 'lap', secs: end.secs, km: court ? undefined : gpsKm(end.track) }} onSave={(r) => addRun(me.id, r, { ...(court ? {} : gpsPart(end.track)), workoutId: `field-${code.split('-')[0]}`, field: `${plan.name}, ${plan.words}` })} />
+        <RunForm title="Save this session" from={{ type: 'lap', secs: end.secs, at: end.at, km: court ? undefined : gpsKm(end.track) }} onSave={(r) => saveEnd(`${me.id}-field-${code}`, me.id, r, { ...(court ? {} : gpsPart(end.track)), workoutId: `field-${code.split('-')[0]}`, field: `${plan.name}, ${plan.words}` })} />
         <p className="small gap">The session is saved as planned. If you stopped early, the time shows it.</p>
+        <Discard id={`${me.id}-field-${code}`} what="session" />
       </main>
     </>
   );

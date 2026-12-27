@@ -23,6 +23,8 @@ export interface Profile {
   playDays?: number[];
   /** Measured maximum heart rate, when known. */
   maxHr?: number;
+  /** The person's own rest between sets in seconds, by exercise. The rest follow their goal. */
+  rests?: Record<string, number>;
   /** Body measurements the person wants to reach. */
   bodyGoals?: Partial<Record<MeasureId, BodyGoal>>;
 }
@@ -95,8 +97,9 @@ export interface Check { id: string; profileId: string; at: string; sleep: Mark;
 export type TestKind = 'longjump' | 'shuttle' | 'pushup' | 'plank' | 'vo2max' | 'serve' | 'carry' | 'run12';
 export interface TestResult { id: string; profileId: string; at: string; kind: TestKind; value: number; effort?: number }
 
-/** A planned match or round, on a local calendar day (YYYY-MM-DD). */
-export interface MatchDay { id: string; profileId: string; date: string; sport: Sport; big: boolean }
+export type EventSport = Sport | 'running' | 'cycling';
+/** A planned match, round, race or ride, on a local calendar day (YYYY-MM-DD). */
+export interface MatchDay { id: string; profileId: string; date: string; sport: EventSport; big: boolean; /** Races and rides only. */ name?: string; km?: number }
 
 export interface ProgramItem {
   exerciseId: string;
@@ -188,7 +191,7 @@ export interface State {
   profiles: Profile[];
   activeId: string;
   /** Choices for this phone. Maps are off until the person turns them on, because map pictures come from another service. */
-  settings: { gps: boolean; map: boolean; /** Planned routes follow paths, worked out by an online service. */ paths: boolean; /** Planned routes get heights from online height maps. */ heights: boolean; /** The person's rugby field in metres. */ field: { length: number; width: number } };
+  settings: { gps: boolean; /** Beep when a rest between sets is over. */ restSound: boolean; map: boolean; /** Planned routes follow paths, worked out by an online service. */ paths: boolean; /** Planned routes get heights from online height maps. */ heights: boolean; /** The person's rugby field in metres. */ field: { length: number; width: number } };
   equipment: OwnedEquipment[];
   weights: Weights;
   measurements: Measurement[];

@@ -49,7 +49,7 @@ export function Progress() {
         </div>
       </Band>
       <main className={`tone-${tab}`}>
-        <nav className="list links" aria-label="Also track"><a href="#body"><b>Body measurements</b><span>Weight, BMI, waist and more</span></a><a href="#tests"><b>Test day</b><span>{s.tests.some((t) => t.profileId === me.id) ? 'See your results' : 'Not tested yet'}</span></a><a href="#goals"><b>My goals</b><span>{s.goals.filter((g) => g.profileId === me.id).length || 'None yet'}</span></a></nav>
+        <nav className="list links" aria-label="Also track"><a href="#review"><b>Weekly review</b><span>What improved, what to change</span></a><a href="#body"><b>Body measurements</b><span>Weight, BMI, waist and more</span></a><a href="#tests"><b>Test day</b><span>{s.tests.some((t) => t.profileId === me.id) ? 'See your results' : 'Not tested yet'}</span></a><a href="#goals"><b>My goals</b><span>{s.goals.filter((g) => g.profileId === me.id).length || 'None yet'}</span></a></nav>
         <Choice label="Show" value={tab} onChange={setTab} options={[['load', 'Load'], ['strength', 'Strength'], ['run', 'Running'], ['ride', 'Cycling'], ...(courts.length ? [['court', 'Sport'] as [Tab, string]] : [])]} />
         {tab === 'load' && <LoadView />}
         {tab === 'strength' && (

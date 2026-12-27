@@ -3,13 +3,14 @@ import { SOURCES } from '../data/benchmarks';
 import { planById } from '../data/running';
 import { daysAgo } from '../logic/coach';
 import { COACH_GOALS, coachId, COACH_WEEKS, LONG_SLOWEST, longPace, nextLevelAt, paceRange, paces, predict, readCoachId, runLevel, startLong, TEST_STEPS, vo2From12, type PaceId } from '../logic/runcoach';
-import { update, useProfile, useStore } from '../logic/store';
+import { didSaveFail, update, useProfile, useStore } from '../logic/store';
 import type { Track } from '../logic/track';
 import { uid } from '../logic/trainer';
 import { Band, Choice, EffortField, fmtDate, fmtTime, NumField } from '../ui/kit';
 import { LineChart } from '../ui/LineChart';
 import { Cite } from '../ui/Scale';
-import { gpsKm, gpsPart, GuidedRun, RunScreen } from './Run';
+import { settle } from '../logic/timers';
+import { Discard, gpsKm, gpsPart, GuidedRun, RunScreen, useEnd } from './Run';
 
 const PACE_WORDS: Record<PaceId, [string, string]> = { easy: ['Easy and long runs', 'You can chat the whole way. This is zone 2.'], steady: ['Steady runs', 'Strong and even, close to your 10 km pace.'], fast: ['Fast runs', 'About your 12-minute test pace.'] };
 
@@ -112,8 +113,13 @@ export function RunTest({ session }: { session?: string }) {
   const id = `${me.id}-${session ?? 'run12'}`;
   const key = 'gym-app-test-marks';
   const marks = useRef<{ id: string; from?: Mark; to?: Mark }>((() => { try { const m = JSON.parse(localStorage.getItem(key) ?? ''); if (m.id === id) return m; } catch { /* none */ } return { id }; })());
-  const [end, setEnd] = useState<{ secs: number; track: Track } | null>(null);
-  const [metres, setMetres] = useState<number>();
+  const [end, setEnd] = useEnd(id);
+  /** Metres of the 12-minute part, when GPS followed all of it. */
+  const measured = (track: Track) => {
+    const { from, to } = marks.current;
+    return from && to && Math.abs(to.secs - from.secs - 720) <= 5 && track.metres > 50 ? Math.round(to.metres - from.metres) : undefined;
+  };
+  const [metres, setMetres] = useState<number | undefined>(() => (end ? measured(end.track) : undefined));
   const [effort, setEffort] = useState<number>();
   if (session && !planById(session.split('-')[0])) return <RunScreen />;
   const at = TEST_STEPS.findIndex((x) => x.test);
@@ -124,19 +130,15 @@ export function RunTest({ session }: { session?: string }) {
     try { localStorage.setItem(key, JSON.stringify(marks.current)); } catch { /* storage unavailable */ }
   };
   if (!end) return <GuidedRun id={id} steps={TEST_STEPS} onStep={onStep} target={(st) => <p className="target"><small>{st.test ? 'As far as you can, at an even pace. Start a little slower than you think.' : 'Easy and relaxed.'}</small></p>}
-    onDone={(secs, track) => {
-      const { from, to } = marks.current;
-      const full = from && to && Math.abs(to.secs - from.secs - 720) <= 5;
-      if (full && track.metres > 50) setMetres(Math.round(to.metres - from.metres));
-      setEnd({ secs, track });
-    }} />;
+    onDone={(e) => { setMetres(measured(e.track)); setEnd(e); }} />;
   const save = () => {
-    const now = new Date().toISOString();
+    const now = end.at;
     const run = uid();
     update((x) => ({
       tests: [...x.tests, { id: uid(), profileId: me.id, at: now, kind: 'run12', value: metres!, effort }],
       runs: [...x.runs, { ...gpsPart(end.track), id: run, profileId: me.id, at: now, secs: end.secs, km: gpsKm(end.track), effort, ...(session ? { planSession: session } : { workoutId: 'run12' }) }],
     }));
+    if (!didSaveFail()) settle(id);
     location.hash = '#coach';
   };
   return (
@@ -149,7 +151,7 @@ export function RunTest({ session }: { session?: string }) {
           <EffortField label="How hard was it?" value={effort} onChange={setEffort} />
           <button className="primary" disabled={!metres || metres < 400}>Save and see my level</button>
         </form>
-        <p className="small gap"><a href="#coach">Leave without saving</a></p>
+        <Discard id={id} to="#coach" what="test" />
       </main>
     </>
   );

@@ -6,16 +6,18 @@ import { ZONES } from '../data/zones';
 import { fitFor, longPaceFor, nextFit, nextRun, weekStart } from '../logic/coach';
 import { currentFor } from '../logic/goals';
 import { heartRange } from '../logic/heart';
-import { dateKey, sportsOf } from '../logic/planner';
+import { dateKey, dayPlan, sportsOf } from '../logic/planner';
 import { feedback, LONG_SLOWEST, paceRange, readCoachId, runLevel } from '../logic/runcoach';
 import { RUN_TYPES, sessionType, typeName, typeOf } from '../logic/runtype';
-import { getState, update, useProfile, useStore } from '../logic/store';
+import { didSaveFail, getState, update, useProfile, useStore } from '../logic/store';
 import { fromTrack, unpackRoute, type Track } from '../logic/track';
 import { uid } from '../logic/trainer';
 import type { Run, RunType, State } from '../logic/types';
 import { Band, Choice, ConfirmButton, EffortField, fmtDate, fmtTime, NumField } from '../ui/kit';
 import { Live } from '../ui/Live';
-import { elapsedOf, Player, restoreClock, storeClock, useAwake, type Clock } from '../ui/Player';
+import { shorten } from '../logic/taper';
+import { endOf, hasClock, restoreClock, settle, storeClock, type Clock, type End } from '../logic/timers';
+import { elapsedOf, Player, useAwake } from '../ui/Player';
 import { FieldCards } from './Field';
 import { HillRow } from './Hills';
 import { RouteShape, RouteView } from '../ui/Route';
@@ -75,6 +77,16 @@ export function addRun(profileId: string, r: RunEntry, more: Partial<Run> = {}) 
   update((x) => ({ runs: [...x.runs, { ...more, ...r, id, profileId }] }));
   location.hash = `#run-${id}`;
 }
+/** Saves a run from a timer. The timer keeps its result when the phone couldn't store the run. */
+export function saveEnd(id: string, profileId: string, r: RunEntry, more: Partial<Run> = {}) {
+  addRun(profileId, r, more);
+  if (!didSaveFail()) settle(id);
+}
+/** The result of a finished timer. It survives a reload until it is saved or discarded. */
+export const useEnd = (id: string) => useState<End | null>(() => endOf(id));
+export const Discard = ({ id, to = '#run', what = 'run' }: { id: string; to?: string; what?: string }) => (
+  <p className="gap"><ConfirmButton ask={`Tap again to discard this ${what}`} onConfirm={() => { settle(id); location.hash = to; }}>Discard without saving</ConfirmButton></p>
+);
 /** What the phone's GPS adds to a run. */
 export function gpsPart(t: Track): Partial<Run> {
   if (t.metres < 50) return {};
@@ -238,15 +250,29 @@ export function RunScreen() {
   );
 }
 
+/** Shortens a session in the last weeks before a race, with a way back to the full one. */
+export function useTaper(id: string, base: Step[], skip = false) {
+  const me = useProfile();
+  // A full session that was already started stays full after a reload.
+  const [full, setFull] = useState(() => hasClock(`${id}-full`));
+  const [taper] = useState(() => dayPlan(getState(), me.id).taper);
+  const cut = taper && !skip ? shorten(base) : base;
+  const can = totalSecs(cut) < totalSecs(base);
+  return {
+    id: full ? `${id}-full` : id, steps: full ? base : cut,
+    intro: can && <div className="target taper"><small>{full ? 'This is the full session.' : `Shortened for your ${taper!.sport === 'running' ? 'race' : 'ride event'}: ${Math.round(totalSecs(cut) / 60)} minutes instead of ${Math.round(totalSecs(base) / 60)}. Keep the usual effort.`}</small><button onClick={() => setFull(!full)}>{full ? 'Use the short one' : 'Do the full session'}</button></div>,
+  };
+}
+
 /** Player with distance, pace and route. Hands over the seconds and the track. */
-export function GuidedRun({ id, steps, target, noGps, onStep, onDone }: { id: string; /** For sessions GPS can't measure. */ noGps?: boolean; steps: Step[]; target?: (s: Step) => ReactNode; onStep?: (i: number, secs: number, track: Track) => void; onDone: (secs: number, track: Track) => void }) {
+export function GuidedRun({ id, steps, intro, target, noGps, onStep, onDone }: { id: string; intro?: ReactNode; /** For sessions GPS can't measure. */ noGps?: boolean; steps: Step[]; target?: (s: Step) => ReactNode; onStep?: (i: number, secs: number, track: Track) => void; onDone: (end: End) => void }) {
   const { settings } = useStore();
   const measure = settings.gps && !noGps;
-  const { track, gps, onRun, clear } = useTrack(id, measure);
-  return <Player tone="run" id={id} steps={steps} exit="#run" onRun={onRun} onStep={(i, secs) => onStep?.(i, secs, track)}
+  const { track, gps, onRun, latest } = useTrack(id, measure);
+  return <Player tone="run" id={id} steps={steps} intro={intro} exit="#run" onRun={onRun} onStep={(i, secs) => onStep?.(i, secs, track)}
     target={(st) => <>{st.pace && <p className="target"><b>{paceRange(st.pace).replace(' per km', '')}</b><small>minutes per km</small></p>}{target?.(st)}</>}
     live={measure ? (st, running, voice) => <Live track={track} gps={gps} running={running} voice={voice} target={st?.pace} /> : undefined}
-    onDone={(secs) => { onDone(secs, track); clear(); }} />;
+    onDone={(secs) => onDone({ secs, track: latest(), at: new Date().toISOString() })} />;
 }
 
 /** Long runs get the person's long run pace. Run and walk sessions, quicker runs and the big day at the end of a plan don't. */
@@ -255,16 +281,21 @@ const longSteps = (steps: Step[], range: [number, number]) => steps.map((x) => (
 export function RunTimer({ id }: { id: string }) {
   const me = useProfile();
   const [range] = useState(() => longPaceFor(getState(), me.id).pace);
-  const session = planById(id.split('-')[0])?.sessions.find((x) => x.id === id);
-  const [end, setEnd] = useState<{ secs: number; track: Track } | null>(null);
+  const plan = planById(id.split('-')[0]);
+  const session = plan?.sessions.find((x) => x.id === id);
+  const base = !session ? [] : sessionType(session) === 'long' && !id.startsWith('5k-') && !/^(Run|Steady) /.test(session.title) ? longSteps(session.steps, range) : session.steps;
+  // The last week of a plan is easier already.
+  const t = useTaper(`${me.id}-${id}`, base, session?.week === plan?.weeks);
+  const [end, setEnd] = useEnd(t.id);
   if (!session) return <RunScreen />;
-  if (!end) return <GuidedRun id={`${me.id}-${id}`} steps={sessionType(session) === 'long' && !id.startsWith('5k-') && !/^(Run|Steady) /.test(session.title) ? longSteps(session.steps, range) : session.steps} onDone={(secs, track) => setEnd({ secs, track })} />;
+  if (!end) return <GuidedRun key={t.id} id={t.id} steps={t.steps} intro={t.intro} onDone={setEnd} />;
   return (
     <>
       <Band tone="run" title="Well run"><p>{session.title}, {fmtTime(end.secs)} including walks.</p></Band>
       <main>
-        <RunForm title="Save this run" from={{ type: sessionType(session), secs: end.secs, km: gpsKm(end.track) }} onSave={(r) => addRun(me.id, r, { ...gpsPart(end.track), planSession: id })} />
-        <p className="small gap">Saving marks this run as done in your plan. If you stopped early and want to repeat it, <a href="#run">leave without saving</a>.</p>
+        <RunForm title="Save this run" from={{ type: sessionType(session), secs: end.secs, at: end.at, km: gpsKm(end.track) }} onSave={(r) => saveEnd(t.id, me.id, r, { ...gpsPart(end.track), planSession: id })} />
+        <p className="small gap">Saving marks this run as done in your plan. If you stopped early and want to repeat it, discard it.</p>
+        <Discard id={t.id} />
       </main>
     </>
   );
@@ -276,17 +307,18 @@ export function FitTimer({ id }: { id: string }) {
   // Fixed at the start, so that lap times don't change halfway.
   const [fit] = useState(() => fitFor(s, me.id).find((f) => f.id === id));
   const [longRange] = useState(() => longPaceFor(s, me.id).pace);
-  const [end, setEnd] = useState<{ secs: number; track: Track } | null>(null);
+  const t = useTaper(`${me.id}-fit-${id}`, !fit ? [] : fit.type === 'long' ? longSteps(fit.steps, longRange) : fit.steps);
+  const [end, setEnd] = useEnd(t.id);
   if (!fit) return <RunScreen />;
   const range = fit.zone && heartRange(me, fit.zone);
   const target = (st: Step) => st.kind === 'work' && fit.zone
     ? <p className="target">{range && <b>{range[0]} to {range[1]} bpm</b>}<small>{ZONES[fit.zone].feel}</small></p>
     : <p className="target"><small>{fit.note ?? 'Keep it easy and relaxed.'}</small></p>;
-  if (!end) return <GuidedRun id={`${me.id}-fit-${id}`} steps={fit.type === 'long' ? longSteps(fit.steps, longRange) : fit.steps} target={target} onDone={(secs, track) => setEnd({ secs, track })} />;
+  if (!end) return <GuidedRun key={t.id} id={t.id} steps={t.steps} intro={t.intro} target={target} onDone={setEnd} />;
   return (
     <>
       <Band tone="run" title="Well run"><p>{fit.name}, {fmtTime(end.secs)} in total.</p></Band>
-      <main><RunForm title="Save this session" from={{ type: fit.type, secs: end.secs, km: gpsKm(end.track) }} onSave={(r) => addRun(me.id, r, { ...gpsPart(end.track), workoutId: id })} /></main>
+      <main><RunForm title="Save this session" from={{ type: fit.type, secs: end.secs, at: end.at, km: gpsKm(end.track) }} onSave={(r) => saveEnd(t.id, me.id, r, { ...gpsPart(end.track), workoutId: id })} /><Discard id={t.id} /></main>
     </>
   );
 }
@@ -299,8 +331,8 @@ export function FreeRun() {
   const [clock, setClockState] = useState(() => restoreClock(id));
   const [, tick] = useState(0);
   const [voice, setVoice] = useState(true);
-  const [end, setEnd] = useState<{ secs: number; track: Track } | null>(null);
-  const { track, gps, onRun, clear } = useTrack(id, settings.gps);
+  const [end, setEnd] = useEnd(id);
+  const { track, gps, onRun, latest } = useTrack(id, settings.gps);
   const running = clock.since !== null && !end;
   const elapsed = elapsedOf(clock);
   useEffect(() => {
@@ -315,7 +347,7 @@ export function FreeRun() {
     return (
       <>
         <Band tone="run" title="Well run"><p>{gpsKm(end.track) ? `${gpsKm(end.track)} km in ` : ''}{fmtTime(end.secs)}.</p></Band>
-        <main><RunForm title="Save this run" from={{ secs: end.secs, km: gpsKm(end.track) }} onSave={(r) => addRun(me.id, r, gpsPart(end.track))} /><p className="small gap"><a href="#run">Leave without saving</a></p></main>
+        <main><RunForm title="Save this run" from={{ secs: end.secs, at: end.at, km: gpsKm(end.track) }} onSave={(r) => saveEnd(id, me.id, r, gpsPart(end.track))} /><Discard id={id} /></main>
       </>
     );
   return (
@@ -330,7 +362,7 @@ export function FreeRun() {
       </div>
       <div className="player-buttons">
         <button className="big" onClick={() => setClock({ ...clock, before: elapsed, since: running ? null : Date.now() })}>{running ? 'Pause' : elapsed > 0 ? 'Resume' : 'Start'}</button>
-        {elapsed > 0 && <ConfirmButton className="wide" ask="Tap again to finish" onConfirm={() => { onRun(false, elapsed); storeClock(null); setEnd({ secs: Math.round(elapsed), track }); clear(); }}>Finish</ConfirmButton>}
+        {elapsed > 0 && <ConfirmButton className="wide" ask="Tap again to finish" onConfirm={() => { onRun(false, elapsed); storeClock({ ...clock, before: elapsed, since: null, ended: Math.round(elapsed) }); setEnd({ secs: Math.round(elapsed), track: latest(), at: new Date().toISOString() }); }}>Finish</ConfirmButton>}
       </div>
       <p className="small">Keep this screen open. It stays on while you run. If you lock the phone or switch apps, GPS stops and the app joins the gap with a straight line.</p>
     </main>

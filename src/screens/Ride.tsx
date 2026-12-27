@@ -6,10 +6,12 @@ import { totalSecs, type Step } from '../data/running';
 import { daysAgo, FTP_DAYS, nextRide } from '../logic/coach';
 import { bodyNow } from '../logic/goals';
 import { BIKE_LEVELS, currentFtp, ftpFrom20, levelFor, zones } from '../logic/power';
-import { update, useProfile, useStore } from '../logic/store';
+import { didSaveFail, update, useProfile, useStore } from '../logic/store';
 import { uid } from '../logic/trainer';
 import { Band, ConfirmButton, EffortField, fmtDate, fmtTime, NumField } from '../ui/kit';
+import { endOf, settle } from '../logic/timers';
 import { Player } from '../ui/Player';
+import { Discard, useTaper } from './Run';
 
 /** The workout drawn as its power profile. */
 function Shape({ w }: { w: Workout }) {
@@ -99,7 +101,10 @@ export function RideTimer({ id }: { id: string }) {
   const me = useProfile();
   const w = workoutById(id);
   const ftp = currentFtp(s, me.id);
-  const [secs, setSecs] = useState<number | null>(null);
+  const t = useTaper(`${me.id}-ride-${id}`, w?.steps ?? []);
+  const timer = t.id;
+  const [kept] = useState(() => endOf(timer));
+  const [secs, setSecs] = useState<number | null>(kept?.secs ?? null);
   const [avg, setAvg] = useState<number>();
   const [peak, setPeak] = useState<number>();
   const [effort, setEffort] = useState<number>();
@@ -116,13 +121,14 @@ export function RideTimer({ id }: { id: string }) {
     return <p className="target"><b>{goal} W</b><small>{lvl ? `About level ${lvl} at ${RPM} rpm` : `Adjust the resistance at around ${RPM} rpm`}</small></p>;
   };
 
-  if (secs === null) return <Player tone="ride" id={`${me.id}-ride-${id}`} steps={w.steps} target={target} exit="#ride" onDone={setSecs} />;
+  if (secs === null) return <Player tone="ride" key={timer} id={timer} steps={t.steps} intro={t.intro} target={target} exit="#ride" onDone={setSecs} />;
   const save = () => {
-    const at = new Date().toISOString();
+    const at = kept?.at ?? new Date().toISOString();
     update((x) => ({
       rides: [...x.rides, { id: uid(), profileId: me.id, at, workoutId: id, secs, avgWatts: avg, peakWatts: peak, effort, hr }],
       ftps: test && avg ? [...x.ftps, { id: uid(), profileId: me.id, at, watts: ftpFrom20(avg) }] : x.ftps,
     }));
+    if (!didSaveFail()) settle(timer);
     location.hash = '#ride';
   };
   return (
@@ -141,6 +147,7 @@ export function RideTimer({ id }: { id: string }) {
           </div>
           <button className="primary">Save ride</button>
         </form>
+        <Discard id={timer} to="#ride" what="ride" />
       </main>
     </>
   );

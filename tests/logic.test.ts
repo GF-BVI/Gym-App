@@ -165,7 +165,7 @@ describe('own weights', () => {
     expect(nextTarget(s, 'p', press).kg).toBe(52.5);
   });
   it('reads data saved before weights existed, with nothing lost', () => {
-    const { weights: _, ...old } = { ...withSets([set(20, 10)]), activeId: 'p', courts: [{ id: 'c', profileId: 'p', at: 'x', sport: 'golf' as const, mins: 200, hr: 110 }],
+    const { weights: _, ...old } = { ...withSets([set(20, 10)]), activeId: 'p', courts: [{ id: 'c', profileId: 'p', at: '2026-01-01T10:00:00Z', sport: 'golf' as const, mins: 200, hr: 110 }],
       programs: { p: { id: 'q', createdAt: 'x', days: [{ id: 'd', name: 'Golf session', sport: 'golf' as const, items: [press] }] } } };
     expect(parseState(JSON.stringify(old))).toEqual({ ...old, weights: { plates: [], kettlebells: [], bands: [] } });
   });
@@ -304,7 +304,7 @@ describe('goals', () => {
 
 describe('older saved data', () => {
   it('moves to the new shape without losing anything', () => {
-    const old = { version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'A', goal: 'strength', level: 1, days: 3, weightKg: 82.5 }], owned: ['spinbike', 'dumbbells'], custom: [{ id: 'c', name: 'Vest' }], sessions: [{ id: 's', profileId: 'p', at: 'x', name: 'A', items: [] }] };
+    const old = { version: 1, activeId: 'p', profiles: [{ id: 'p', name: 'A', goal: 'strength', level: 1, days: 3, weightKg: 82.5 }], owned: ['spinbike', 'dumbbells'], custom: [{ id: 'c', name: 'Vest' }], sessions: [{ id: 's', profileId: 'p', at: '2026-01-01T10:00:00Z', name: 'A', items: [] }] };
     const s = parseState(JSON.stringify(old))!;
     expect(s.profiles[0].focus).toEqual(['stronger']);
     expect(s.equipment.map((e) => e.unlocks)).toEqual([['spinbike'], ['dumbbells'], []]);

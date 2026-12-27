@@ -1,8 +1,8 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { exerciseById, type Exercise } from '../data/exercises';
 import { update, useProfile, useStore } from '../logic/store';
 import { beats, bestSet, doneSets, loadWords, sessionVolume, tidy } from '../logic/strength';
-import { dayPlan, sportsOf } from '../logic/planner';
+import { dayPlan, playWords, sportsOf } from '../logic/planner';
 import { SportWhy } from './Sport';
 import { partsFor } from '../data/sports';
 import { swatch } from '../data/bands';
@@ -11,7 +11,12 @@ import { FOCUS, focusNames } from '../logic/goals';
 import { buildProgram, defaultItem, nextDay, nextTarget, ownedSet, PATTERN_WORDS, sportSlots, startSession, swaps, uid } from '../logic/trainer';
 import type { Band, ExerciseLog, Program, ProgramItem, Session, SetLog } from '../logic/types';
 import { Still } from '../ui/Figure';
-import { Band as Header, ConfirmButton, EffortField, fmtTime, NumField } from '../ui/kit';
+import { Band as Header, ConfirmButton, EffortField, NumField } from '../ui/kit';
+import { restFor } from '../logic/rest';
+import { useAwake } from '../ui/Player';
+import { RestSelect, startRest, stopRest, undoRest, useRest } from '../ui/Rest';
+import { SOURCES } from '../data/benchmarks';
+import { Cite } from '../ui/Scale';
 import { ExerciseList } from './Library';
 
 const unitOf = (i: ProgramItem) => (exerciseById.get(i.exerciseId)?.load === 'time' ? ' s' : ' reps');
@@ -56,7 +61,7 @@ export function Strength() {
       </Header>
       <main>
         {!draft && plan.ease && <p className="note">{plan.ease} This session will have one set less on each exercise.</p>}
-        {!draft && !plan.lift && <p className="note">You play {plan.matchIn === 0 ? 'today' : 'tomorrow'}, so your trainer would rest from strength work. <a href="#matches">Season planner</a></p>}
+        {!draft && !plan.lift && <p className="note">{playWords(plan)}, so your trainer would rest from strength work. <a href="#matches">Season planner</a></p>}
         {sports.length > 0 && !program.days.some((d) => d.sports) && (
           <div className="note">
             <p>Your sports can now share one program of {me.days} days a week. It replaces the days below, including changes you made to them. Your logged workouts and weights stay.</p>
@@ -131,6 +136,7 @@ export function EditPlan() {
                     <NumField whole label={e.load === 'time' ? 'From (s)' : 'Reps from'} max={600} value={i.min} onChange={(v) => v && patch({ min: v, max: Math.max(v, i.max) })} />
                     <NumField whole label="To" max={600} value={i.max} onChange={(v) => v && patch({ max: v, min: Math.min(v, i.min) })} />
                   </div>
+                  <RestSelect e={e} item={i} />
                   <div className="actions tight">
                     {options.length > 0 && <select aria-label={`Swap ${e.name}`} value="" onChange={(ev) => { const o = exerciseById.get(ev.target.value)!; patchDay(d.id, (l) => l.map((y) => (y.exerciseId === i.exerciseId ? defaultItem(o, me) : y))); }}><option value="">Swap</option>{options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>}
                     {n > 0 && <button className="link" onClick={() => patchDay(d.id, (l) => { const c = [...l]; [c[n - 1], c[n]] = [c[n], c[n - 1]]; return c; })}>Move up</button>}
@@ -151,12 +157,23 @@ export function EditPlan() {
   );
 }
 
-function RestTimer({ until, onEnd }: { until: number; onEnd: () => void }) {
-  const [, tick] = useState(0);
-  const left = Math.ceil((until - Date.now()) / 1000);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(t); }, []);
-  useEffect(() => { if (left <= 0) { if (left > -5) navigator.vibrate?.([200, 100, 200]); onEnd(); } }, [left <= 0]);
-  return <div className="restbar" role="timer"><span>Rest</span><b>{fmtTime(left)}</b><button onClick={onEnd}>Skip</button></div>;
+/** Where the rest times come from, with the sound switch. */
+function RestWhy() {
+  const { settings } = useStore();
+  return (
+    <details>
+      <summary>Rest times and sound</summary>
+      <p>Your rest follows your goal: longest for heavy strength sets and jumps, medium for building muscle, and short for fitness. You can pick another time for each exercise.</p>
+      <ul>
+        <li>Strength: a review found that people with training experience need more than 2 minutes to gain the most strength, and that 60 to 120 seconds is enough for beginners. <Cite s={SOURCES.restStrength} /></li>
+        <li>Muscle: a review found a small benefit from resting more than 60 seconds, and no clear gain beyond 90. <Cite s={SOURCES.restMuscle} /></li>
+        <li>Fast, powerful work: power held up better over several sets with 3 or 5 minutes than with 1. <Cite s={SOURCES.restReview} /></li>
+        <li>Muscular endurance: less than 90 seconds, with lighter weights. <Cite s={SOURCES.restAcsm} /></li>
+      </ul>
+      <p className="small">The exact times within these ranges are our own choice. Take longer whenever you still feel out of breath.</p>
+      <button aria-pressed={settings.restSound} onClick={() => update((x) => ({ settings: { ...x.settings, restSound: !x.settings.restSound } }))}>{settings.restSound ? 'Rest sound is on. Turn off' : 'Rest sound is off. Turn on'}</button>
+    </details>
+  );
 }
 
 /** Time and effort for the session just saved. */
@@ -201,7 +218,8 @@ export function Workout() {
   const s = useStore();
   const me = useProfile();
   const draft = s.drafts[me.id];
-  const [rest, setRest] = useState<number | null>(null);
+  const rest = useRest();
+  useAwake(!!draft);
   const [adding, setAdding] = useState(false);
   const [done, setDone] = useState<{ session: Session; records: string[] } | null>(null);
 
@@ -227,7 +245,7 @@ export function Workout() {
 
   const setItems = (fn: (l: ExerciseLog[]) => ExerciseLog[]) => update((x) => (x.drafts[me.id] ? { drafts: { ...x.drafts, [me.id]: { ...x.drafts[me.id], items: fn(x.drafts[me.id].items) } } } : {}));
   const patchSet = (id: string, n: number, p: Partial<SetLog>) => setItems((l) => l.map((i) => (i.exerciseId === id ? { ...i, log: i.log.map((o, j) => (j === n ? { ...o, ...p } : o)) } : i)));
-  const drop = () => update((x) => { const { [me.id]: _, ...drafts } = x.drafts; return { drafts }; });
+  const drop = () => { stopRest(); update((x) => { const { [me.id]: _, ...drafts } = x.drafts; return { drafts }; }); };
   const count = draft.items.reduce((n, i) => n + doneSets(i.log).length, 0);
   const finish = () => {
     const spent = Math.round((Date.now() - new Date(draft.at).getTime()) / 60000);
@@ -240,6 +258,7 @@ export function Workout() {
       return [`${exerciseById.get(i.exerciseId)!.name}: ${loadWords(top)}${top.reps}${unitOf(i)}`];
     });
     update((x) => { const { [me.id]: _, ...drafts } = x.drafts; return { drafts, sessions: [...x.sessions, session] }; });
+    stopRest();
     setDone({ session, records });
     scrollTo(0, 0);
   };
@@ -278,10 +297,11 @@ export function Workout() {
                     <select aria-label={`Set ${n + 1} effort`} value={l.effort ?? ''} onChange={(ev) => patchSet(e.id, n, { effort: ev.target.value ? Number(ev.target.value) : undefined })}>
                       <option value="">Rate</option><option value="6">Easy</option><option value="8">Good</option><option value="9">Hard</option><option value="10">All-out</option>
                     </select>
-                    <input type="checkbox" aria-label={`Set ${n + 1} done`} checked={l.done} disabled={!l.reps} onChange={(ev) => { patchSet(e.id, n, { done: ev.target.checked }); if (ev.target.checked) setRest(Date.now() + (i.max <= 6 ? 150 : 90) * 1000); }} />
+                    <input type="checkbox" aria-label={`Set ${n + 1} done`} checked={l.done} disabled={!l.reps} onChange={(ev) => { patchSet(e.id, n, { done: ev.target.checked }); if (ev.target.checked) startRest(restFor(e, i, me), { profileId: me.id, exerciseId: e.id, set: n }); else undoRest(e.id, n); }} />
                   </div>
                 ))}
               </div>
+              <RestSelect e={e} item={i} />
               <div className="actions tight">
                 <button className="link" onClick={() => setItems((l) => l.map((o) => (o.exerciseId === e.id ? { ...o, log: [...o.log, { ...(o.log[o.log.length - 1] ?? { kg: 0, reps: i.min }), effort: undefined, done: false }] } : o)))}>Add set</button>
                 {i.log.length > 1 && !i.log[i.log.length - 1].done && <button className="link" onClick={() => setItems((l) => l.map((o) => (o.exerciseId === e.id ? { ...o, log: o.log.slice(0, -1) } : o)))}>Remove set</button>}
@@ -290,13 +310,13 @@ export function Workout() {
             </section>
           );
         })}
+        <RestWhy />
         <div className="stack">
           <button onClick={() => { setAdding(true); scrollTo(0, 0); }}>Add an exercise</button>
           <button className="primary" disabled={!count} onClick={finish}>{count ? `Finish and save ${count} set${count > 1 ? 's' : ''}` : 'Tick a set to finish'}</button>
           <ConfirmButton ask="Tap again to discard this workout" onConfirm={() => { drop(); location.hash = '#strength'; }}>Discard workout</ConfirmButton>
         </div>
       </main>
-      {rest && <RestTimer key={rest} until={rest} onEnd={() => setRest(null)} />}
     </>
   );
 }

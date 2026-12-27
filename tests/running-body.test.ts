@@ -228,7 +228,7 @@ it('keeps everything saved by the version before this one', () => {
   });
   const now = parseState(JSON.stringify(before))!;
   expect(now.routes).toEqual([]);
-  expect(now.settings).toEqual({ gps: true, map: false, paths: false, heights: false, field: { length: 100, width: 70 } });
+  expect(now.settings).toEqual({ gps: true, restSound: true, map: false, paths: false, heights: false, field: { length: 100, width: 70 } });
   expect(now.measurements).toEqual(before.measurements);
   expect(now.runs).toEqual(before.runs);
   expect(now.profiles).toEqual(before.profiles);

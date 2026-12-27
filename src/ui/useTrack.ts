@@ -1,23 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { restoreTrack, storeTrack as store } from '../logic/timers';
 import { addFix, newTrack, type Track } from '../logic/track';
 
-const KEY = 'gym-app-track';
 export type GpsState = 'off' | 'waiting' | 'on' | 'denied' | 'lost';
-
-function restore(id: string): Track {
-  try {
-    const t = JSON.parse(localStorage.getItem(KEY) ?? '') as Track;
-    if (t.id === id && Array.isArray(t.parts)) return t;
-  } catch { /* nothing saved */ }
-  return newTrack(id);
-}
-const store = (t: Track | null) => {
-  try { if (t) localStorage.setItem(KEY, JSON.stringify(t)); else localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
-};
 
 /** Follows a run with the phone's GPS. Browsers send positions only while the app is on screen. */
 export function useTrack(id: string, wanted: boolean) {
-  const [track, setTrack] = useState(() => restore(id));
+  const [track, setTrack] = useState(() => restoreTrack(id));
   const [running, setRunning] = useState(false);
   const [gps, setGps] = useState<GpsState>('off');
   const now = useRef(track);
@@ -54,6 +43,7 @@ export function useTrack(id: string, wanted: boolean) {
       if (!on && now.current.parts.length) set({ ...now.current, cut: true }, true);
       setRunning(on);
     },
-    clear: () => store(null),
+    /** The newest route, also between two renders. */
+    latest: () => now.current,
   };
 }

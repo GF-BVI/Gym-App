@@ -12,7 +12,7 @@ export function ownedSet(state: State): Set<string> {
   return new Set(state.equipment.flatMap((e) => e.unlocks));
 }
 
-const BIG = new Set<Pattern>(['squat', 'hinge', 'lunge', 'hpush', 'vpush', 'hpull', 'vpull']);
+export const BIG = new Set<Pattern>(['squat', 'hinge', 'lunge', 'hpush', 'vpush', 'hpull', 'vpull']);
 
 const TEMPLATES: Record<2 | 3 | 4, { name: string; slots: Pattern[] }[]> = {
   2: [
@@ -64,7 +64,7 @@ const FALLBACK: Partial<Record<Pattern, Pattern[]>> = {
 };
 
 /** Sit in a big movement pattern but suit moderate loads. */
-const NOT_HEAVY = new Set(['db-pullover', 'kb-swing', 'pull-through', 'cable-split-squat', 'cable-squat']);
+export const NOT_HEAVY = new Set(['db-pullover', 'kb-swing', 'pull-through', 'cable-split-squat', 'cable-squat']);
 
 function prescribe(e: Exercise, goal: Style, level: number): ProgramItem {
   const big = BIG.has(e.pattern) && !NOT_HEAVY.has(e.id);

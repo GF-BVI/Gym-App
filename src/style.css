@@ -360,3 +360,10 @@ p.row > b:last-child { white-space: nowrap; }
 .drill .ground { margin: 0; align-self: start; }
 .drill p { margin: 6px 0 0; }
 .player-ground .ground { max-width: none; width: auto; max-height: 30vh; margin: 0 auto 8px; }
+
+.restbar { z-index: 5; }
+.restbar button + button { margin-left: 0; }
+.restpick { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--soft); margin-bottom: 6px; }
+.restpick select { width: auto; max-width: 62%; }
+.backups { margin-top: 12px; }
+.taper { display: grid; gap: 10px; justify-items: center; }
