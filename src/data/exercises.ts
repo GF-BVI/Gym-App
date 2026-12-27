@@ -267,13 +267,26 @@ export const EXERCISES: Exercise[] = [
     ['Stand tall behind a chair and hold on lightly.', 'Lift one leg out to the side with your toes facing forward.', 'Hold for a second and lower slowly. Count reps per leg.'], 'Leaning over to lift the leg higher.'),
   x('back-leg-raise', 'Back leg raise', 'bodyweight', [], 'hinge', 'Glutes, Hamstrings', 'body', 'backLeg', 1,
     ['Stand tall behind a chair and hold on lightly.', 'Lift one leg straight back without bending the knee.', 'Hold for a second and lower slowly. Count reps per leg.'], 'Leaning forward or arching the lower back.'),
+  x('spider-curl', 'Spider curl', 'free', [['dumbbells'], ['adjbench']], 'biceps', 'Biceps', 'dumbbell', 'spiderCurl', 1,
+    ['Lie chest down on a bench set to about 45 degrees and let your arms hang.', 'Curl the weights up without moving your upper arms.', 'Lower until your arms are straight.'], 'Swinging your elbows back or lifting your chest off the bench.'),
+  x('concentration-curl', 'Concentration curl', 'free', [['dumbbells']], 'biceps', 'Biceps', 'dumbbell', 'concentration', 1,
+    ['Sit down and rest the back of your upper arm against your inner thigh.', 'Curl the weight towards your shoulder.', 'Lower slowly until your arm is straight. Count reps per arm.'], 'Leaning back to help the weight up.'),
+  x('drag-curl', 'Drag curl', 'free', [['barbell', 'ezbar']], 'biceps', 'Biceps', 'barbell', 'dragCurl', 2,
+    ['Hold the bar against your thighs with your palms facing forward.', 'Pull your elbows back and slide the bar up along your body.', 'Stop at your lower chest and lower along the same path.'], 'Letting the bar drift forward, which turns it into a normal curl.'),
+  x('rope-hammer-curl', 'Rope hammer curl', 'machine', [['cabletower', 'cablerow']], 'biceps', 'Biceps, Forearms', 'machine', 'cableCurl', 1,
+    ['Fix a rope to the low pulley and hold it with your palms facing each other.', 'Keep your elbows at your sides and curl up.', 'Lower slowly until your arms are straight.'], 'Leaning back as the weight gets heavy.'),
+  x('incline-row', 'Incline dumbbell row', 'free', [['dumbbells'], ['adjbench']], 'hpull', 'Upper back, Lats, Biceps', 'dumbbell', 'inclineRow', 1,
+    ['Lie chest down on a bench set to about 45 degrees with your arms hanging.', 'Pull your elbows back and squeeze your shoulder blades together.', 'Lower until your arms are straight.'], 'Lifting your chest off the bench to start the pull.'),
+  x('low-cable-fly', 'Low cable fly', 'machine', [['cabletower', 'cablerow']], 'chest', 'Upper chest, Chest', 'machine', 'lowFly', 1,
+    ['Stand with your side or back to the low pulley and a slight bend in your elbow.', 'Bring your hand up and across to chest height.', 'Lower slowly until you feel a light stretch. With one pulley, train one arm at a time.'], 'Bending the elbow more and more, which turns it into a press.'),
 ];
 
 export const exerciseById = new Map(EXERCISES.map((e) => [e.id, e]));
 
 /** In the library and in published programs, but never picked by the trainer. */
 export const EXTRA = new Set(['bird-dog', 'bent-leg-hold', 'leg-tuck-twist', 'sumo-squat', 'chin-up', 'hammer-curl', 'close-grip-bench', 'burpee', 'wall-sit', 'side-leg-raise', 'back-leg-raise',
-  'db-shrug', 'seated-calf', 'triceps-kickback', 'skullcrusher', 'upright-row', 'front-raise', 'incline-bench', 'db-wrist-curl', 'static-hold', 'db-hip-thrust', 'db-deadlift', 'straight-arm-pulldown']);
+  'db-shrug', 'seated-calf', 'triceps-kickback', 'skullcrusher', 'upright-row', 'front-raise', 'incline-bench', 'db-wrist-curl', 'static-hold', 'db-hip-thrust', 'db-deadlift', 'straight-arm-pulldown',
+  'spider-curl', 'concentration-curl', 'drag-curl', 'rope-hammer-curl', 'incline-row', 'low-cable-fly']);
 
 export function canDo(e: Exercise, owned: ReadonlySet<string>) {
   return e.needs.every((group) => group.some((id) => owned.has(id)));

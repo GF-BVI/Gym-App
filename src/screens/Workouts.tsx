@@ -11,6 +11,9 @@ import type { ProgramItem } from '../logic/types';
 import { Still } from '../ui/Figure';
 import { Band, Choice, ConfirmButton } from '../ui/kit';
 import { Cite } from '../ui/Scale';
+import { VideoLink } from '../ui/Video';
+import { CHANNELS, VIDEO_WORKOUTS, videoWorkoutById } from '../data/videos';
+import { equipmentName } from '../data/equipment';
 import { ItemList } from './Programs';
 import { DayEditor } from './Strength';
 
@@ -42,6 +45,7 @@ export function Workouts() {
     <>
       <Band tone="strength" title="My workouts" back="#strength"><p>Single workouts to do today or add to your week. Each one is fitted to the equipment you own.</p></Band>
       <main>
+        <nav className="list" aria-label="Video workouts"><a href="#videos"><b>Follow a video</b><span>Men's Health and Renshaw</span></a></nav>
         <Choice label="Goal" value={goal} onChange={setGoal} options={[['all', 'All'], ...(Object.entries(GOAL_NAMES) as [WorkoutGoal, string][])]} />
         <div className="two">
           <label className="field"><span>Level</span><select value={level} onChange={(e) => setLevel(e.target.value)}><option value="">Any</option>{Object.entries(LEVEL_NAMES).filter(([n]) => LIBRARY.some((w) => w.level === Number(n))).map(([n, t]) => <option key={n} value={n}>{t}</option>)}</select></label>
@@ -59,6 +63,50 @@ export function Workouts() {
           <p>They also differ in two ways. Most have fewer sets, because half of those program days asked for 21 or more. And several add sideways steps, standing turns and shoulder rotation, which none of the 24 had and golf, tennis and padel ask for.</p>
           <p className="small">The American College of Sports Medicine suggests 2 to 3 sets an exercise at about 80% of your max for strength, and about 10 sets a week for each muscle group to build muscle. Source: <Cite s={SOURCES.acsmLifting} />. For a short workout, a review suggests at least one leg press movement, one pull and one push: <Cite s={SOURCES.timeReview} />. Times are our own estimate.</p>
         </section>
+      </main>
+    </>
+  );
+}
+
+/** Workouts on YouTube that can be logged here. */
+export function VideoWorkouts() {
+  const [channel, setChannel] = useState<'all' | 'mh' | 'rp'>('all');
+  const [goal, setGoal] = useState<'all' | 'muscle' | 'fitness'>('all');
+  const hits = VIDEO_WORKOUTS.filter((w) => (channel === 'all' || w.video.by === channel) && (goal === 'all' || w.goal === goal));
+  return (
+    <>
+      <Band tone="strength" title="Follow a video" back="#workouts"><p>Workouts by Men's Health and Renshaw's Personal Training. The video opens on YouTube, and you log it here.</p></Band>
+      <main>
+        <Choice label="Channel" value={channel} onChange={setChannel} options={[['all', 'Both'], ['mh', CHANNELS.mh.name], ['rp', CHANNELS.rp.name]]} />
+        <Choice label="Goal" value={goal} onChange={setGoal} options={[['all', 'All'], ['muscle', GOAL_NAMES.muscle], ['fitness', GOAL_NAMES.fitness]]} />
+        <nav className="list" aria-label="Video workouts">
+          {hits.map((w) => <a key={w.id} href={`#session-${w.id}`}><b>{w.name}</b><span>{w.video.secs ? `${Math.max(1, Math.round(w.video.secs / 60))} min video` : 'Video'}</span></a>)}
+        </nav>
+        <p className="small gap">The names and goals are our own. The title and the channel of each video are on its page.</p>
+      </main>
+    </>
+  );
+}
+
+/** A workout on YouTube. The sets are added while following it, or it is logged by time alone. */
+export function VideoWorkoutDetail({ id }: { id: string }) {
+  const s = useStore();
+  const me = useProfile();
+  const w = videoWorkoutById.get(id);
+  if (!w) return <><Band tone="strength" title="Workout not found" back="#workouts" /><main /></>;
+  const plan = dayPlan(s, me.id);
+  const missing = w.kit && !ownedSet(s).has(w.kit);
+  const start = () => { update((x) => ({ drafts: { ...x.drafts, [me.id]: { ...startSession(x, me.id, { name: w.name, items: [] }), video: w.id } } })); location.hash = '#workout'; };
+  return (
+    <>
+      <Band tone="strength" title={w.name} back="#videos"><p>{w.parts}. A workout by {CHANNELS[w.video.by].name}.</p></Band>
+      <main>
+        <VideoLink video={w.video} />
+        <p>{w.kit ? `Uses ${equipmentName(w.kit).toLowerCase()}.` : 'The title doesn\'t say what you need, so look at the video first.'}{missing ? <> You haven't listed them. <a href="#equipment">My equipment</a></> : ''}</p>
+        <p>Watch it once before you start. The workout itself can take longer than the video.</p>
+        {s.drafts[me.id] ? <p className="note">You have a workout in progress. <a href="#workout">Finish it first</a></p> : <button className="primary" onClick={start}>Start this workout</button>}
+        {!plan.lift && <p className="note">You play {plan.matchIn === 0 ? 'today' : 'tomorrow'}, so your trainer would rest from strength work.</p>}
+        <p className="small gap">Start opens a log. Add the exercises you do, or save only your time and effort. These workouts are theirs and we haven't tested them. Leave out anything that hurts.</p>
       </main>
     </>
   );

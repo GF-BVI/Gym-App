@@ -3,8 +3,9 @@
 An installable web app for strength, running and cycling training. Built for Android, in kg, for two people.
 
 - **Strength:** builds a program from your goal and equipment, logs sets, and adjusts weights and reps from what you log.
-- **Library:** 111 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
+- **Library:** 117 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues, and links to videos on YouTube for most of them.
 - **My workouts:** 21 single sessions of our own, filtered by goal, level, muscle, time and equipment, plus workouts you save yourself.
+- **Video workouts:** workouts by Men's Health and Renshaw's Personal Training, opened on YouTube and logged here. The app only links to videos.
 - **Programs:** US government programs and well-known methods with their sources. Add your own from text, a screenshot, a PDF or a program file, which is read on the phone and stays there.
 - **Family programs:** private programs travel with the app as an encrypted file (`public/family.bin`). They open once per phone with a code that is not in this repository.
 - **Lighter weeks:** half the sets and 10% less weight after a number of training weeks, moved for main events, and yours to move or skip.
@@ -14,7 +15,7 @@ An installable web app for strength, running and cycling training. Built for And
 - **Running coach:** a 12-minute test, a level on our own ten-step scale, target paces and four-week plans.
 - **Plan my run:** draw a route on a map, see distance and climb, and save it as a GPX file.
 - **From my watch:** reads Samsung Health screenshots and GPX files on the phone. Shows up in Android's share menu.
-- **Cycling:** power test, watt targets, zones, and resistance levels learned from your own bike.
+- **Cycling:** rides by effort and heart rate before a power test, a plan over several weeks that turns into watt targets after it, GCN rides on YouTube, zones, and resistance levels learned from your own bike.
 - **Sport sessions:** golf, tennis and padel share one weekly strength program, with warm-ups and a match log (heart rate, steps, walk, cart or indoor).
 - **Season planner:** matches, races and rides. Hard sessions stay away from them, and a run or ride event gets phases, a rough finish time and a taper with sessions about half as long.
 - **Weekly review:** what improved, what is stuck, active minutes and what to change, with a warning when training load jumps.

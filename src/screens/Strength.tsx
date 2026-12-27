@@ -17,6 +17,8 @@ import { Band as Header, ConfirmButton, EffortField, fmtDate, NumField } from '.
 import { MuscleTable, MuscleWhy } from '../ui/MuscleSets';
 import { belowTarget, GROUP_NAMES, growing, plannedVolume, setsIn } from '../logic/volume';
 import { restFor } from '../logic/rest';
+import { VideoLink } from '../ui/Video';
+import { videoWorkoutById } from '../data/videos';
 import { useAwake } from '../ui/Player';
 import { RestSelect, startRest, stopRest, undoRest, useRest } from '../ui/Rest';
 import { SOURCES } from '../data/benchmarks';
@@ -56,6 +58,7 @@ export function Strength() {
           <button onClick={() => { blank(); location.hash = '#edit-plan'; }}>Make my own from the library</button>
           <a className="button" href="#programs">Choose a published program</a>
           <a className="button" href="#workouts">Do a single workout</a>
+          <a className="button" href="#videos">Follow a video workout</a>
           <a className="button" href="#library">Browse the exercise library</a>
         </main>
       </>
@@ -73,7 +76,7 @@ export function Strength() {
         {!draft && !plan.lift && <p className="note">{playWords(plan)}, so your trainer would rest from strength work. <a href="#matches">Season planner</a></p>}
         {from && <p className="small">You follow {program.name}{from.author ? ` by ${from.author}` : ''}{program.startedAt ? `, started on ${fmtDate(program.startedAt)}` : ''}{program.weeks ? `, made for ${program.weeks} weeks` : ''}. <a href={`#program-${from.id}`}>About this program</a></p>}
         {program.name && roundsNote(program, me) && <p className="small">{roundsNote(program, me)}</p>}
-        <nav className="list" aria-label="More strength training"><a href="#workouts"><b>My workouts</b><span>Single sessions</span></a><a href="#programs"><b>Programs</b><span>Switch or add one</span></a></nav>
+        <nav className="list" aria-label="More strength training"><a href="#workouts"><b>My workouts</b><span>Single sessions</span></a><a href="#videos"><b>Follow a video</b><span>Men's Health and Renshaw</span></a><a href="#programs"><b>Programs</b><span>Switch or add one</span></a></nav>
         {sports.length > 0 && !program.name && !program.days.some((d) => d.sports) && (
           <div className="note">
             <p>Your sports can now share one program of {me.days} days a week. Your current program moves to your saved programs. Your logged workouts and weights stay.</p>
@@ -318,15 +321,15 @@ export function Workout() {
     const volume = sessionVolume(done.session);
     return (
       <>
-        <Header tone="strength" title="Workout saved"><p>{sets} set{sets === 1 ? '' : 's'}{volume ? `, ${Math.round(volume).toLocaleString()} kg lifted in total` : ''}.</p></Header>
+        <Header tone="strength" title="Workout saved"><p>{sets ? `${sets} set${sets === 1 ? '' : 's'}` : 'Saved by time'}{volume ? `, ${Math.round(volume).toLocaleString()} kg lifted in total` : ''}.</p></Header>
         <main>
           {done.records.length > 0 && <section><h2>New personal bests</h2><ul>{done.records.map((r) => <li key={r}>{r}</li>)}</ul></section>}
           <Rate id={done.session.id} />
-          <section>
+          {sets > 0 && <section>
             <h2>What changes next time</h2>
             {done.session.items.map((i) => <p key={i.exerciseId}><b>{exerciseById.get(i.exerciseId)!.name}.</b> {nextTarget(s, me.id, i).why}</p>)}
-          </section>
-          {kept ? <p className="note" role="status">Saved to <a href="#workouts">My workouts</a>.</p> : <button onClick={() => { update((x) => ({ workouts: [...x.workouts, { id: uid(), name: done.session.name, items: done.session.items.map(({ log: _, advice: __, ...i }) => i) }] })); setKept(true); }}>Save as one of my workouts</button>}
+          </section>}
+          {kept ? <p className="note" role="status">Saved to <a href="#workouts">My workouts</a>.</p> : sets > 0 && <button onClick={() => { update((x) => ({ workouts: [...x.workouts, { id: uid(), name: done.session.name, items: done.session.items.map(({ log: _, advice: __, ...i }) => i) }] })); setKept(true); }}>Save as one of my workouts</button>}
           <a className="button primary" href="#today">Done</a>
         </main>
       </>
@@ -337,6 +340,7 @@ export function Workout() {
   const setItems = (fn: (l: ExerciseLog[]) => ExerciseLog[]) => update((x) => (x.drafts[me.id] ? { drafts: { ...x.drafts, [me.id]: { ...x.drafts[me.id], items: fn(x.drafts[me.id].items) } } } : {}));
   const patchSet = (id: string, n: number, p: Partial<SetLog>) => setItems((l) => l.map((i) => (i.exerciseId === id ? { ...i, log: i.log.map((o, j) => (j === n ? { ...o, ...p } : o)) } : i)));
   const drop = () => { stopRest(); update((x) => { const { [me.id]: _, ...drafts } = x.drafts; return { drafts }; }); };
+  const video = draft.video ? videoWorkoutById.get(draft.video)?.video : undefined;
   const count = draft.items.reduce((n, i) => n + doneSets(i.log).length, 0);
   const finish = () => {
     const spent = Math.round((Date.now() - new Date(draft.at).getTime()) / 60000);
@@ -365,6 +369,7 @@ export function Workout() {
     <>
       <Header tone="strength" title={draft.name} back="#strength">{draft.ease && <p>Lighter today. {draft.ease}</p>}{draft.light && <p>Lighter week. This session doesn't change your next weights.</p>}<p>Tick each set when it's done. Everything saves as you go.</p></Header>
       <main className={rest ? 'resting' : undefined}>
+        {video && <section><VideoLink video={video} /><p className="small gap">Add each exercise as you do it. You can also save without sets, and fill in your time and effort.</p></section>}
         {draft.items.map((i) => {
           const e = exerciseById.get(i.exerciseId)!;
           const power = e.pattern === 'power';
@@ -406,7 +411,7 @@ export function Workout() {
         <RestWhy />
         <div className="stack">
           <button onClick={() => { setAdding(true); scrollTo(0, 0); }}>Add an exercise</button>
-          <button className="primary" disabled={!count} onClick={finish}>{count ? `Finish and save ${count} set${count > 1 ? 's' : ''}` : 'Tick a set to finish'}</button>
+          <button className="primary" disabled={!count && !video} onClick={finish}>{count ? `Finish and save ${count} set${count > 1 ? 's' : ''}` : video ? 'Finish and save my time' : 'Tick a set to finish'}</button>
           <ConfirmButton ask="Tap again to discard this workout" onConfirm={() => { drop(); location.hash = '#strength'; }}>Discard workout</ConfirmButton>
         </div>
       </main>

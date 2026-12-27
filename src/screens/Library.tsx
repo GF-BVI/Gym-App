@@ -7,6 +7,8 @@ import { update, useProfile, useStore } from '../logic/store';
 import { loadWords, bestSet, maxHistory, tidy, workingMax } from '../logic/strength';
 import { defaultItem, ownedSet, uid } from '../logic/trainer';
 import { Figure, Still } from '../ui/Figure';
+import { VideoLink } from '../ui/Video';
+import { VIDEOS } from '../data/videos';
 import { Band, Choice, ConfirmButton, fmtDate, NumField } from '../ui/kit';
 
 const needsText = (e: Exercise) => (e.needs.length ? e.needs.map((g) => g.map((id) => equipmentName(id).toLowerCase()).join(' or ')).join(', plus ') : 'no equipment');
@@ -80,6 +82,13 @@ export function ExerciseDetail({ id }: { id: string }) {
         {['db-fly', 'rear-fly'].includes(id) && <p className="small">The figure shows the arm path from the front. Follow the steps for your body position.</p>}
         <ol className="cues">{e.cues.map((c) => <li key={c}>{c}</li>)}</ol>
         <p className="avoid"><b>Avoid:</b> {e.avoid}</p>
+        {VIDEOS[id] && (
+          <section>
+            <h2>Watch video</h2>
+            {VIDEOS[id].map((v) => <VideoLink key={v.yt} video={v} />)}
+            <p className="small gap">Opens YouTube and uses data. The steps above are our own, so a video can show a slightly different style.</p>
+          </section>
+        )}
         <p className="small">You need {needsText(e)}. {canDo(e, ownedSet(s)) ? '' : <a href="#equipment">You haven't listed this equipment.</a>}</p>
         {program && (
           <section>

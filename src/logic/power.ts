@@ -22,6 +22,27 @@ export function zones(ftp: number) {
 }
 
 /**
+ * Effort out of 10 next to power, for riding without a test and for videos that call out an effort.
+ * The zones and their ratings come from TrainerRoad. Where its two pages differ, the split is our own.
+ */
+export const EFFORT_POWER: { effort: [number, number]; to: number; feel: string }[] = [
+  { effort: [1, 3], to: 0.55, feel: 'Very light, you could sing' },
+  { effort: [4, 5], to: 0.75, feel: 'Easy to moderate, you can talk in full sentences' },
+  { effort: [6, 6], to: 0.87, feel: 'Moderate, you can say a few words' },
+  { effort: [7, 7], to: 0.94, feel: 'Strong but controlled, short phrases' },
+  { effort: [8, 8], to: 1.05, feel: 'Hard, only a word or two' },
+  { effort: [9, 9], to: 1.2, feel: 'Very hard, no talking' },
+  { effort: [10, 10], to: Infinity, feel: 'All-out' },
+];
+export const effortFor = (share: number) => EFFORT_POWER.find((e) => share <= e.to + 0.001)!;
+export const effortWords = ([a, b]: [number, number]) => (a === b ? `${a}` : `${a} to ${b}`);
+/** Watts for each effort, from the person's FTP. */
+export const effortWatts = (ftp: number) => EFFORT_POWER.map((e, i) => {
+  const from = i ? Math.round(EFFORT_POWER[i - 1].to * ftp) + 1 : 0;
+  return { ...e, watts: !i ? `up to ${Math.round(e.to * ftp)}` : e.to === Infinity ? `${from} and up` : `${from} to ${Math.round(e.to * ftp)}` };
+});
+
+/**
  * Resistance level for a target, read off the person's own bike readings.
  * At one level, watts are taken as proportional to cadence, which only holds
  * near the cadence of the reading, so far-off readings are ignored.

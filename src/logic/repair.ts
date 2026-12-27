@@ -67,5 +67,6 @@ export function repair(s: State): { state: State; dropped: number } {
     out.weights = fine;
   }
   out.runPlans = keep(s.runPlans, text);
+  out.ridePlans = keep(s.ridePlans, (p) => obj(p) && (p.id === 'feel' || p.id === 'power') && date(p.at) && (p.rides === 2 || p.rides === 3) && num(p.round));
   return { state: out, dropped };
 }

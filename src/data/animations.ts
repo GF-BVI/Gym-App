@@ -45,6 +45,8 @@ const flat = (hand: P, foot: P): Pose => ({ hip: [92, 134], sh: [60, 134], hand,
 
 const bench: Prop[] = [{ t: 'box', x: 72, y: 109, w: 66, h: 5 }, { t: 'line', a: [80, 114], b: [80, 140] }, { t: 'line', a: [130, 114], b: [130, 140] }];
 const seat: Prop[] = [{ t: 'box', x: 70, y: 109, w: 32, h: 5 }, { t: 'box', x: 72, y: 66, w: 5, h: 42 }, { t: 'line', a: [84, 114], b: [84, 140] }];
+/** A sloped bench to lie on, chest down. */
+const slope: Prop[] = [{ t: 'line', a: [80, 120], b: [118, 82] }, { t: 'line', a: [100, 100], b: [100, 140] }, { t: 'line', a: [84, 140], b: [116, 140] }];
 const plate: Prop = { t: 'plate', at: 'hand' };
 const db: Prop = { t: 'dumbbell', at: 'hand' };
 
@@ -256,6 +258,23 @@ export const ANIMATIONS = {
     b: { hip: [96, 92], sh: [124, 77], hand: [116, 94], foot: [58, 128] },
     knee: -1, props: [{ t: 'line', a: [88, 100], b: [88, 140] }, { t: 'box', x: 78, y: 98, w: 24, h: 5 }],
   },
+  spiderCurl: {
+    a: { hip: [82, 108], sh: [105, 85], hand: [107, 118], foot: [42, 138] },
+    b: { hip: [82, 108], sh: [105, 85], hand: [121, 91], foot: [42, 138] },
+    elbow: -1, props: [...slope, db],
+  },
+  inclineRow: {
+    a: { hip: [82, 108], sh: [105, 85], hand: [107, 118], foot: [42, 138] },
+    b: { hip: [82, 108], sh: [105, 85], hand: [96, 106], foot: [42, 138] },
+    elbow: -1, props: [...slope, db],
+  },
+  concentration: {
+    a: { hip: [84, 104], sh: [103, 78], hand: [113, 110], foot: [116, 138] },
+    b: { hip: [84, 104], sh: [103, 78], hand: [116, 80], foot: [116, 138] },
+    elbow: -1, props: [seat[0], seat[2], db],
+  },
+  dragCurl: { a: stand([103, 88]), b: stand([105, 70]), elbow: -1, props: [plate] },
+  lowFly: { a: { ...front([128, 82]), hand2: [87, 86] }, b: { ...front([101, 58]), hand2: [87, 86] }, front: true, props: [{ t: 'cable', from: [178, 134] }] },
 } satisfies Record<string, Anim>;
 
 export type AnimId = keyof typeof ANIMATIONS;

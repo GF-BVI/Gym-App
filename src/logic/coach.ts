@@ -10,6 +10,7 @@ import { bodyNow, currentFor, FOCUS, GOAL_KINDS, MEASURES, showGoal } from './go
 import { isRace } from './events';
 import { dateKey, daysAgo, dayPlan, daysTo, localDay, sportsOf } from './planner';
 import { currentFtp } from './power';
+import { ownRidePlan } from './rideplan';
 import { doneSessions } from './runplan';
 import { loadCheck } from './review';
 import { bestSet, loadWords, tidy, workingMax } from './strength';
@@ -107,16 +108,33 @@ function alternate<T extends { id: string }>(list: T[], easy: (t: T) => boolean,
 function lastWasHard(state: State, profileId: string): boolean {
   const latest = [...state.runs, ...state.rides].filter((x) => x.profileId === profileId && (x.workoutId || ('planSession' in x && x.planSession))).sort((a, b) => b.at.localeCompare(a.at))[0];
   if (!latest) return false;
-  if ('planSession' in latest && latest.planSession) return !!planById(latest.planSession.split('-')[0])?.sessions.find((x) => x.id === latest.planSession)?.hard;
+  const running = latest.planSession ? planById(latest.planSession.split('-')[0]) : undefined;
+  if (running) return !!running.sessions.find((x) => x.id === latest.planSession)?.hard;
   const fit = fitSessions().find((f) => f.id === latest.workoutId);
   return fit ? !fit.easy : workoutById(latest.workoutId!)?.zone !== 'z2';
+}
+
+/** Rides by effort before the app first offers the power test. */
+export const TEST_AFTER = 4;
+/** True when a power test makes sense: some rides done, and no hard day behind or match ahead. */
+export function testFits(state: State, profileId: string, now = new Date()): boolean {
+  const plan = dayPlan(state, profileId, now);
+  return !plan.gentle && !plan.taper && !lastWasHard(state, profileId) && !jumped(state, profileId, now)
+    && state.rides.filter((r) => r.profileId === profileId).length >= TEST_AFTER;
 }
 
 export function nextRide(state: State, profileId: string, now = new Date()): Workout {
   const ftp = currentFtp(state, profileId);
   const plan = dayPlan(state, profileId, now);
   const gentle = plan.gentle || lastWasHard(state, profileId) || jumped(state, profileId, now);
-  if (!gentle && !plan.taper && (!ftp || daysAgo(ftp.at, now) > FTP_DAYS)) return FTP_TEST;
+  const own = ownRidePlan(state, profileId);
+  if (own?.next) {
+    // A hard ride moves back when an easy one from the same week fits the day better.
+    const pick = !own.next.hard || !(gentle || (plan.taper && own.next.workoutId === FTP_TEST.id)) ? own.next : own.left.find((x) => x.week === own.next!.week && !x.hard);
+    return workoutById(pick?.workoutId ?? 'endurance')!;
+  }
+  // Without a test the rides go by effort, so the first one never has to be a test.
+  if (!gentle && !plan.taper && ftp && daysAgo(ftp.at, now) > FTP_DAYS) return FTP_TEST;
   const past = state.rides.filter((r) => r.profileId === profileId).sort((a, b) => b.at.localeCompare(a.at)).map((r) => r.workoutId);
   return alternate(WORKOUTS, (w) => w.zone === 'z2', past, gentle);
 }
@@ -198,7 +216,7 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
   }
   if (cardio && bike) {
     const ride = second ? WORKOUTS.find((w) => w.zone === 'z2')! : nextRide(state, profileId, now);
-    options.push({ kind: 'ride', title: ride.name, href: second ? `#timer-ride-${ride.id}` : '#ride', score: Math.min(since('ride'), 7) - 1, why: ride.id === FTP_TEST.id && currentFtp(state, profileId) ? 'Your last power test is more than eight weeks old, so your watt targets need a refresh.' : ride.purpose });
+    options.push({ kind: 'ride', title: ride.name, href: second ? `#timer-ride-${ride.id}` : '#ride', score: Math.min(since('ride'), 7) - 1, why: ride.id === FTP_TEST.id && currentFtp(state, profileId) && daysAgo(currentFtp(state, profileId)!.at, now) > FTP_DAYS ? 'Your last power test is more than eight weeks old, so your watt targets need a refresh.' : ride.purpose });
   }
   if (plan.taper) options.forEach((o) => { if (o.kind !== 'strength') o.why += ' Shortened, because your event is close.'; });
   // The person's own sport comes first.

@@ -202,6 +202,8 @@ export interface Session {
   /** Effort for the whole session, 0 to 10. */
   effort?: number;
   name: string;
+  /** The workout followed on video. Its sets are optional. */
+  video?: string;
   items: ExerciseLog[];
 }
 
@@ -232,8 +234,10 @@ export interface Run { /** Chosen by the person. Without it the session decides,
 export interface Hill { id: string; name: string; metres: number; /** Metres climbed from bottom to top. */ climb: number }
 /** A route planned on the map. */
 export interface PlannedRoute { id: string; profileId: string; at: string; name: string; km: number; climb?: number; /** Packed route, see track.ts. */ route: string }
-export interface Ride { id: string; profileId: string; at: string; workoutId: string; secs: number; avgWatts?: number; peakWatts?: number; level?: number; rpm?: number; effort?: number; hr?: number }
+export interface Ride { id: string; profileId: string; at: string; workoutId: string; secs: number; avgWatts?: number; peakWatts?: number; level?: number; rpm?: number; effort?: number; hr?: number; /** Session of the cycling plan, such as 'power-3-1'. */ planSession?: string }
 export interface Ftp { id: string; profileId: string; at: string; watts: number }
+/** The cycling plan someone follows. Rides before `at` don't count towards it. */
+export interface OwnRidePlan { id: 'feel' | 'power'; at: string; rides: 2 | 3; /** Counts how often the plan with watts was started. */ round: number }
 export interface LevelReading { level: number; rpm: number; watts: number }
 
 export interface State {
@@ -268,5 +272,6 @@ export interface State {
   hills: Hill[];
   rides: Ride[];
   ftps: Ftp[];
+  ridePlans: Record<string, OwnRidePlan>;
   levels: LevelReading[];
 }

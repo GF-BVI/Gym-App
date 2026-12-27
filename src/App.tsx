@@ -21,19 +21,20 @@ import { WARMUPS } from './data/sports';
 import type { Sport } from './logic/types';
 import { Review } from './screens/Review';
 import { ProgramAdd, ProgramDetail, Programs } from './screens/Programs';
-import { WorkoutDetail, Workouts } from './screens/Workouts';
+import { VideoWorkoutDetail, VideoWorkouts, WorkoutDetail, Workouts } from './screens/Workouts';
 import { Today } from './screens/Today';
 import { RestBar } from './ui/Rest';
 import { DataProblem } from './ui/Safety';
 
 const TABS = [['today', 'Today'], ['strength', 'Strength'], ['run', 'Run'], ['ride', 'Ride'], ['body', 'Body'], ['progress', 'Progress']] as const;
-const parent = (r: string) => (/^(program|session|library|exercise|edit|workout)/.test(r) ? 'strength' : /^(equipment|profiles|goals|matches)/.test(r) ? 'today' : r.startsWith('body') ? 'body' : r === 'tests' || r === 'review' ? 'progress' : /^(run|zones|coach|plan|route|shot|hill|field)/.test(r) ? 'run' : r);
+const parent = (r: string) => (/^(program|session|videos|library|exercise|edit|workout)/.test(r) ? 'strength' : /^(equipment|profiles|goals|matches)/.test(r) ? 'today' : r.startsWith('body') ? 'body' : r === 'tests' || r === 'review' ? 'progress' : /^(run|zones|coach|plan|route|shot|hill|field)/.test(r) ? 'run' : r);
 const route = () => location.hash.slice(1) || 'today';
 
 function Screen({ r }: { r: string }) {
   if (r.startsWith('exercise-')) return <ExerciseDetail id={r.slice(9)} />;
   if (r.startsWith('programs-')) return <Programs />;
   if (r.startsWith('program-') && r !== 'program-add') return <ProgramDetail key={r} id={r.slice(8)} />;
+  if (r.startsWith('session-video-')) return <VideoWorkoutDetail key={r} id={r.slice(8)} />;
   if (r.startsWith('session-')) return <WorkoutDetail key={r} id={r.slice(8)} />;
   if (r === 'timer-run12') return <RunTest key={r} />;
   if (r.startsWith('timer-run-') && planById(r.slice(10).split('-')[0])?.sessions.find((x) => x.id === r.slice(10))?.test) return <RunTest key={r} session={r.slice(10)} />;
@@ -52,6 +53,7 @@ function Screen({ r }: { r: string }) {
     case 'strength': return <Strength />;
     case 'edit-plan': return <EditPlan />;
     case 'workout': return <Workout />;
+    case 'videos': return <VideoWorkouts />;
     case 'workouts': return <Workouts />;
     case 'programs': return <Programs />;
     case 'program-add': return <ProgramAdd />;

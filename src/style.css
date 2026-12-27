@@ -375,3 +375,8 @@ p.row > b:last-child { white-space: nowrap; }
 .muscles td div > span:last-child { min-width: 72px; }
 
 .note + .tiles, .button + .note, .note + .small { margin-top: 14px; }
+.video { display: grid; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.video + p { margin-top: 14px; }
+.effort + p { margin-top: 12px; }
+.effort :is(th, td):is(:first-child, :nth-child(3)) { white-space: nowrap; }
+.video small { font-weight: 400; }
