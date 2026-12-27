@@ -257,3 +257,7 @@ summary { cursor: pointer; min-height: 44px; padding-block: 10px; }
 .spaced-below { margin-bottom: 18px; }
 .tone-load { --series: light-dark(#14724a, #3fae7c); }
 td + td, th + td { padding-right: 0; }
+.bands { list-style: none; padding: 0; }
+.bands span { display: flex; align-items: center; gap: 10px; }
+.bands i { width: 28px; height: 14px; border-radius: 7px; border: 1px solid var(--soft); }
+.bandpick { display: block; border-bottom: 5px solid var(--band); border-radius: 6px; }

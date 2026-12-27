@@ -14,7 +14,7 @@ import { coming, dayPlan, testDueIn } from '../src/logic/planner';
 import { WORKOUTS } from '../src/data/rides';
 import { ftpFrom20, levelFor, zones } from '../src/logic/power';
 import { emptyState, parseState } from '../src/logic/store';
-import { bestSet, estimate1Rm, maxHistory } from '../src/logic/strength';
+import { bestSet, estimate1Rm, maxHistory, sessionVolume } from '../src/logic/strength';
 import { buildProgram, nextDay, nextTarget, ownedSet, sportSlots, startSession, styleOf } from '../src/logic/trainer';
 import { barLoads, ownLoads } from '../src/logic/weights';
 import type { PersonGoal, Profile, SetLog, State } from '../src/logic/types';
@@ -93,7 +93,7 @@ describe('progression', () => {
 
 describe('own weights', () => {
   const plates = [{ kg: 10, count: 4 }, { kg: 5, count: 2 }, { kg: 1.25, count: 3 }];
-  const withBar = (s: State): State => ({ ...s, equipment: [{ id: 'b', name: 'Barbell', unlocks: ['barbell'] }, { id: 'k', name: 'Kettlebell', unlocks: ['kettlebell'] }], weights: { plates, barKg: 20, kettlebells: [8, 16, 12] } });
+  const withBar = (s: State): State => ({ ...s, equipment: [{ id: 'b', name: 'Barbell', unlocks: ['barbell'] }, { id: 'k', name: 'Kettlebell', unlocks: ['kettlebell'] }], weights: { plates, barKg: 20, kettlebells: [8, 16, 12], bands: [] } });
   const press = { exerciseId: 'bench-press', sets: 3, min: 6, max: 8 };
   const swing = { exerciseId: 'kb-swing', sets: 3, min: 10, max: 12 };
   it('lists what fits on a bar with equal sides', () => {
@@ -115,10 +115,41 @@ describe('own weights', () => {
     expect(nextTarget(at(12), 'p', swing)).toMatchObject({ kg: 12, reps: 13 });
     expect(nextTarget(at(20), 'p', swing)).toMatchObject({ kg: 16, reps: 10 });
   });
+  describe('bands', () => {
+    const red = { color: 'Red', kg: 10 }, blue = { color: 'Blue', kg: 20 }, black = { color: 'Black', kg: 30 };
+    const row = { exerciseId: 'band-row', sets: 2, min: 8, max: 12 };
+    const using = (id: string, reps: number, band?: typeof red, kg = 0): State => ({ ...withSets([1, 2].map(() => ({ ...set(kg, reps), band })), { ...row, exerciseId: id }), weights: { plates: [], kettlebells: [], bands: [blue, black, red] } });
+    const next = (s: State, id = 'band-row') => nextTarget(s, 'p', { ...row, exerciseId: id });
+    it('starts easy and moves through the colours by resistance', () => {
+      expect(next({ ...using('band-row', 0), sessions: [] })).toMatchObject({ band: red, reps: 8, kg: 0 });
+      expect(next(using('band-row', 10, red))).toMatchObject({ band: red, reps: 11 });
+      expect(next(using('band-row', 12, red))).toMatchObject({ band: blue, reps: 8 });
+      expect(next(using('band-row', 6, blue)).band).toEqual(red);
+      expect(next(using('band-row', 12, black)).band).toEqual(black);
+    });
+    it('moves to a lighter band on assisted pull-ups', () => {
+      expect(next({ ...using('band-pulldown', 0), sessions: [] }, 'band-pulldown').band).toEqual(black);
+      expect(next(using('band-pulldown', 12, black), 'band-pulldown').band).toEqual(blue);
+    });
+    it('finds the closest band after one was removed or typed as a weight', () => {
+      expect(next(using('band-row', 10, { color: 'Green', kg: 22 })).band).toEqual(blue);
+      expect(next(using('band-row', 10, undefined, 28)).band).toEqual(black);
+    });
+    it('ranks a stronger band above more reps, and leaves lifted weight alone', () => {
+      const s = using('band-row', 12, red);
+      s.sessions[0].items[0].log.push({ ...set(0, 8), band: blue });
+      expect(bestSet(s, 'p', 'band-row')).toMatchObject({ band: blue, reps: 8 });
+      expect(sessionVolume(s.sessions[0])).toBe(0);
+    });
+    it('keeps weights saved before bands existed', () => {
+      const s = { ...emptyState(), weights: { plates, barKg: 20, kettlebells: [8] } };
+      expect(parseState(JSON.stringify(s))!.weights).toEqual({ plates, barKg: 20, kettlebells: [8], bands: [] });
+    });
+  });
   it('counts the empty dumbbell and shares plates between two', () => {
     const load = (id: string, kg: number, dumbKg?: number): State => {
       const it = { exerciseId: id, sets: 3, min: 8, max: 12 };
-      return { ...withSets([set(kg, 12), set(kg, 12), set(kg, 12)], it), equipment: [{ id: 'd', name: 'Dumbbells', unlocks: ['dumbbells'] }], weights: { plates: [{ kg: 1.25, count: 4 }, { kg: 2.5, count: 4 }, { kg: 5, count: 2 }], dumbKg, kettlebells: [] } };
+      return { ...withSets([set(kg, 12), set(kg, 12), set(kg, 12)], it), equipment: [{ id: 'd', name: 'Dumbbells', unlocks: ['dumbbells'] }], weights: { plates: [{ kg: 1.25, count: 4 }, { kg: 2.5, count: 4 }, { kg: 5, count: 2 }], dumbKg, kettlebells: [], bands: [] } };
     };
     const kg = (s: State, id: string) => ownLoads(s, exerciseById.get(id)!);
     expect(kg(load('db-curl', 7, 2), 'db-curl')).toEqual([2, 4.5, 7, 9.5]);
@@ -136,7 +167,7 @@ describe('own weights', () => {
   it('reads data saved before weights existed, with nothing lost', () => {
     const { weights: _, ...old } = { ...withSets([set(20, 10)]), activeId: 'p', courts: [{ id: 'c', profileId: 'p', at: 'x', sport: 'golf' as const, mins: 200, hr: 110 }],
       programs: { p: { id: 'q', createdAt: 'x', days: [{ id: 'd', name: 'Golf session', sport: 'golf' as const, items: [press] }] } } };
-    expect(parseState(JSON.stringify(old))).toEqual({ ...old, weights: { plates: [], kettlebells: [] } });
+    expect(parseState(JSON.stringify(old))).toEqual({ ...old, weights: { plates: [], kettlebells: [], bands: [] } });
   });
 });
 

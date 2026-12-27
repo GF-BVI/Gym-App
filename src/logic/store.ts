@@ -59,7 +59,8 @@ export function parseState(text: string): State | null {
     if (MAPS.some((k) => !s[k] || typeof s[k] !== 'object' || Array.isArray(s[k]))) return null;
     if (!s.profiles.every((p) => p && typeof p.id === 'string' && typeof p.name === 'string')) return null;
     s.jumps = { ...emptyState().jumps, ...s.jumps };
-    if (!s.weights || !Array.isArray(s.weights.plates) || !Array.isArray(s.weights.kettlebells)) s.weights = emptyWeights();
+    s.weights = { ...emptyWeights(), ...s.weights };
+    if (![s.weights.plates, s.weights.kettlebells, s.weights.bands].every(Array.isArray)) s.weights = emptyWeights();
     if (!s.profiles.some((p) => p.id === s.activeId)) s.activeId = s.profiles[0]?.id ?? '';
     return s;
   } catch {

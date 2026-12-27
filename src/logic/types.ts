@@ -35,6 +35,9 @@ export interface OwnedEquipment {
   stackKg?: number;
 }
 
+/** A resistance band, with the resistance the person entered for it. */
+export interface Band { color: string; kg: number }
+
 /** Loose weights the person owns. */
 export interface Weights {
   /** Plate sizes with the total number of plates, both sides together. */
@@ -45,6 +48,7 @@ export interface Weights {
   /** One empty dumbbell, for dumbbells that take plates. */
   dumbKg?: number;
   kettlebells: number[];
+  bands: Band[];
 }
 
 export type MeasureId = 'weight' | 'waist' | 'hips' | 'chest' | 'arm' | 'thigh' | 'calf' | 'neck' | 'fat';
@@ -114,6 +118,8 @@ export interface Program {
 
 export interface SetLog {
   kg: number;
+  /** Band used. Its resistance is kept apart from kg, because it is not weight lifted. */
+  band?: Band;
   reps: number;
   /** Effort from 6 (easy) to 10 (nothing left). */
   effort?: number;

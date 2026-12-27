@@ -1,4 +1,5 @@
-import type { Session, SetLog, State } from './types';
+import { bandName, helps } from './weights';
+import type { Band, Session, SetLog, State } from './types';
 
 /** Epley estimate. Sets above 10 reps are too far from a maximum to be useful. */
 export function estimate1Rm(kg: number, reps: number): number | null {
@@ -40,7 +41,16 @@ export function workingMax(state: State, profileId: string, exerciseId: string):
   return recent.length ? recent.reduce((a, b) => (b.kg > a.kg ? b : a)) : null;
 }
 
-export interface Best { kg: number; reps: number; at: string }
+export interface Best { kg: number; reps: number; at: string; band?: Band }
+
+/** How demanding a set's weight or band is. A set with an unknown band counts lowest. */
+const demand = (exerciseId: string, l: Pick<SetLog, 'kg' | 'band'>) =>
+  l.band ? (helps(exerciseId) ? -l.band.kg : l.band.kg) : helps(exerciseId) ? -1000 : l.kg;
+export const beats = (exerciseId: string, a: Pick<SetLog, 'kg' | 'band' | 'reps'>, b: Pick<SetLog, 'kg' | 'band' | 'reps'>) =>
+  demand(exerciseId, a) > demand(exerciseId, b) || (demand(exerciseId, a) === demand(exerciseId, b) && a.reps > b.reps);
+
+/** The weight or band in front of a rep count, in words. */
+export const loadWords = (l: Pick<SetLog, 'kg' | 'band'>) => (l.band ? `${bandName(l.band)} x ` : l.kg ? `${tidy(l.kg)} kg x ` : '');
 
 export function bestSet(state: State, profileId: string, exerciseId: string): Best | null {
   let best: Best | null = null;
@@ -48,7 +58,7 @@ export function bestSet(state: State, profileId: string, exerciseId: string): Be
     for (const i of s.items)
       if (i.exerciseId === exerciseId)
         for (const l of doneSets(i.log))
-          if (!best || l.kg > best.kg || (l.kg === best.kg && l.reps > best.reps)) best = { kg: l.kg, reps: l.reps, at: s.at };
+          if (!best || beats(exerciseId, l, best)) best = { kg: l.kg, reps: l.reps, at: s.at, ...(l.band ? { band: l.band } : {}) };
   return best;
 }
 

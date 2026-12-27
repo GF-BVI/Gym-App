@@ -4,7 +4,7 @@ import { Cite } from '../ui/Scale';
 import { equipmentName, type EquipId } from '../data/equipment';
 import { canDo, CATEGORY_NAMES, exerciseById, EXERCISES, type Category, type Exercise } from '../data/exercises';
 import { update, useProfile, useStore } from '../logic/store';
-import { bestSet, maxHistory, tidy, workingMax } from '../logic/strength';
+import { loadWords, bestSet, maxHistory, tidy, workingMax } from '../logic/strength';
 import { defaultItem, ownedSet, uid } from '../logic/trainer';
 import { Figure, Still } from '../ui/Figure';
 import { Band, Choice, ConfirmButton, fmtDate, NumField } from '../ui/kit';
@@ -92,7 +92,7 @@ export function ExerciseDetail({ id }: { id: string }) {
             </div>
           </section>
         )}
-        {best && <p>Best set: <b>{best.kg ? `${tidy(best.kg)} kg x ` : ''}{best.reps}{e.load === 'time' ? ' seconds' : best.kg ? '' : ' reps'}</b> on {fmtDate(best.at)}</p>}
+        {best && <p>Best set: <b>{loadWords(best)}{best.reps}{e.load === 'time' ? ' seconds' : best.kg || best.band ? '' : ' reps'}</b> on {fmtDate(best.at)}</p>}
         {weighted && (
           <section>
             <h2>One-rep max</h2>

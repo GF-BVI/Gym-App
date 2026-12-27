@@ -6,7 +6,7 @@ import { LoadView } from './Sport';
 import { FOCUS } from '../logic/goals';
 import { summary } from '../logic/coach';
 import { update, useProfile, useStore } from '../logic/store';
-import { bestSet, doneSets, maxHistory, sessionVolume, tidy } from '../logic/strength';
+import { loadWords, bestSet, doneSets, maxHistory, sessionVolume, tidy } from '../logic/strength';
 import { Band, Choice, ConfirmButton, fmtDate, fmtTime } from '../ui/kit';
 import { LineChart } from '../ui/LineChart';
 import { pace } from './Run';
@@ -57,14 +57,14 @@ export function Progress() {
             {e ? (
               <>
                 <label className="field"><span>Exercise</span><select value={id} onChange={(ev) => setPick(ev.target.value)}>{used.map((u) => <option key={u} value={u}>{exerciseById.get(u)!.name}</option>)}</select></label>
-                {best && <p className="figure-line"><b>{best.kg ? `${tidy(best.kg)} kg x ` : ''}{best.reps}</b> best set, {fmtDate(best.at)}</p>}
+                {best && <p className="figure-line"><b>{loadWords(best)}{best.reps}</b> best set, {fmtDate(best.at)}</p>}
                 {weighted && (maxes.length ? <LineChart key={id} title="One-rep max, tested and estimated" unit="kg" points={maxes.map((m) => ({ at: m.at, value: Math.round(m.kg * 2) / 2, note: m.tested ? 'tested' : 'estimated' }))} /> : <p>Log a set of 10 reps or fewer to see an estimated max.</p>)}
                 {reps.length > 0 && <LineChart key={id} title={e.load === 'time' ? 'Longest hold' : 'Most reps in a set'} unit={e.load === 'time' ? 's' : 'reps'} points={reps} />}
               </>
             ) : <p className="note">Your charts start with your first workout. <a href="#strength">Go to Strength</a></p>}
             {sessions.length > 0 && <section><h2>Workout history</h2>{[...sessions].reverse().map((x) => (
               <details key={x.id} className="entry"><summary><span>{x.name}</span><small>{fmtDate(x.at)}{sessionVolume(x) ? `, ${Math.round(sessionVolume(x)).toLocaleString()} kg` : ''}</small></summary>
-                {x.items.map((i) => <p key={i.exerciseId}><b>{exerciseById.get(i.exerciseId)?.name ?? i.exerciseId}</b><br />{doneSets(i.log).map((l) => (l.kg ? `${tidy(l.kg)} kg x ${l.reps}` : `${l.reps}`)).join(', ')}</p>)}
+                {x.items.map((i) => <p key={i.exerciseId}><b>{exerciseById.get(i.exerciseId)?.name ?? i.exerciseId}</b><br />{doneSets(i.log).map((l) => `${loadWords(l)}${l.reps}`).join(', ')}</p>)}
                 <Del k="sessions" rid={x.id} />
               </details>))}</section>}
           </>

@@ -2,9 +2,9 @@ import { canDo, exerciseById, EXERCISES, type Exercise, type Pattern } from '../
 import { sportParts, type Part } from '../data/sports';
 import { sportsOf } from './planner';
 import { doneSets, roundTo, sessionsWith, tidy, workingMax } from './strength';
-import { closest, ownLoads } from './weights';
+import { bandName, bandsFor, closest, helps, ownLoads } from './weights';
 import { currentFor, GOAL_KINDS } from './goals';
-import type { Focus, PersonGoal, Profile, Program, ProgramDay, ProgramItem, Session, Sport, State, Style } from './types';
+import type { Band, Focus, PersonGoal, Profile, Program, ProgramDay, ProgramItem, Session, Sport, State, Style } from './types';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -204,7 +204,7 @@ export function stackLimit(state: State, e: Exercise): number | null {
   return fits.length && fits.every((q) => q.stackKg) ? Math.max(...fits.map((q) => q.stackKg!)) : null;
 }
 
-export interface Target { kg: number; reps: number; why: string }
+export interface Target { kg: number; reps: number; why: string; band?: Band }
 
 /**
  * What to do next on an exercise. Add reps until every set reaches the top of
@@ -213,6 +213,8 @@ export interface Target { kg: number; reps: number; why: string }
  */
 export function nextTarget(state: State, profileId: string, item: ProgramItem): Target {
   const e = exerciseById.get(item.exerciseId)!;
+  const bands = bandsFor(state, e);
+  if (bands.length) return bandTarget(state, profileId, item, e, bands);
   const t = freeTarget(state, profileId, item, e);
   const loads = ownLoads(state, e);
   if (loads && t.kg > 0 && !loads.includes(t.kg)) {
@@ -222,6 +224,41 @@ export function nextTarget(state: State, profileId: string, item: ProgramItem): 
   const limit = stackLimit(state, e);
   if (limit === null || t.kg <= limit) return t;
   return { kg: limit, reps: item.max, why: `You're at the top of your ${tidy(limit)} kg stack. Lower for three seconds on each rep, or add reps.` };
+}
+
+/** Same rule as for weights: more reps first, then the next band. Bands come easiest first. */
+function bandTarget(state: State, profileId: string, item: ProgramItem, e: Exercise, bands: Band[]): Target {
+  const past = sessionsWith(state, profileId, e.id);
+  const last = past[past.length - 1]?.items.find((i) => i.exerciseId === e.id && doneSets(i.log).length);
+  const sets = last ? doneSets(last.log) : [];
+  const used = sets.at(-1)?.band;
+  // Before bands were listed, some people typed the resistance as a weight.
+  const kg = used?.kg ?? sets.at(-1)?.kg;
+  if (!last || !kg) return { kg: 0, band: bands[0], reps: item.min, why: `Start with your ${bandName(bands[0])}, the easiest you have for this. Aim for ${item.min} good reps.` };
+
+  const at = Math.max(0, used ? bands.findIndex((b) => b.color === used.color && b.kg === used.kg) : -1);
+  const known = !!used && bands[at].color === used.color && bands[at].kg === used.kg;
+  const now = known ? at : bands.indexOf(bands.reduce((a, b) => (Math.abs(b.kg - kg) < Math.abs(a.kg - kg) ? b : a)));
+  const band = bands[now];
+  if (!known) return { kg: 0, band, reps: item.min, why: `Your ${bandName(band)} is the closest to what you used last time. Aim for ${item.min} reps.` };
+
+  const same = sets.filter((s) => s.band?.color === band.color && s.band.kg === band.kg);
+  const low = Math.min(...same.map((s) => s.reps));
+  const rated = same.filter((s) => s.effort);
+  const hard = rated.length > 0 && rated.reduce((n, s) => n + s.effort!, 0) / rated.length > 9;
+  if (low < item.min) {
+    const easier = bands[now - 1];
+    return easier ? { kg: 0, band: easier, reps: item.min, why: `Last time you got ${low} reps with your ${bandName(band)}, under your range. Go back to your ${bandName(easier)}.` }
+      : { kg: 0, band, reps: item.min, why: `This is your easiest band for this. Stay with it and aim for ${item.min} reps.` };
+  }
+  if (low >= item.max && same.length === sets.length && sets.length >= last.sets) {
+    if (hard) return { kg: 0, band, reps: item.max, why: `You reached ${item.max} reps, but it was close to all-out. Repeat your ${bandName(band)} once more.` };
+    const next = bands[now + 1];
+    if (next) return { kg: 0, band: next, reps: item.min, why: `Every set reached ${item.max} reps. Move to your ${bandName(next)}${helps(e.id) ? ', which helps you less' : ''}.` };
+    return { kg: 0, band, reps: item.max, why: helps(e.id) ? 'This is your lightest band. Try a pull-up without one.' : 'This is your strongest band. Lower for three seconds on each rep, or stand further from the anchor.' };
+  }
+  const reps = Math.min(low + 1, item.max);
+  return { kg: 0, band, reps, why: `Same band, ${bandName(band)}. Aim for ${reps} reps on every set.` };
 }
 
 function freeTarget(state: State, profileId: string, item: ProgramItem, e: Exercise): Target {
@@ -287,7 +324,7 @@ export function startSession(state: State, profileId: string, day: ProgramDay, e
     items: day.items.filter((i) => exerciseById.has(i.exerciseId)).map((i) => {
       const t = nextTarget(state, profileId, i);
       const sets = ease ? Math.max(Math.min(2, i.sets), i.sets - 1) : i.sets;
-      return { ...i, sets, advice: t.why, log: Array.from({ length: sets }, () => ({ kg: t.kg, reps: t.reps, done: false })) };
+      return { ...i, sets, advice: t.why, log: Array.from({ length: sets }, () => ({ kg: t.kg, ...(t.band ? { band: t.band } : {}), reps: t.reps, done: false })) };
     }),
   };
 }

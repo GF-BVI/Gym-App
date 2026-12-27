@@ -8,7 +8,7 @@ import { ZONES, type ZoneId } from '../data/zones';
 import { bodyNow, currentFor, FOCUS, GOAL_KINDS, MEASURES, showGoal } from './goals';
 import { dateKey, daysAgo, dayPlan, localDay, sportsOf } from './planner';
 import { currentFtp } from './power';
-import { bestSet, tidy, workingMax } from './strength';
+import { bestSet, loadWords, tidy, workingMax } from './strength';
 import { nextDay, ownedSet } from './trainer';
 import type { Focus, MeasureId, Profile, State } from './types';
 
@@ -212,7 +212,7 @@ export function summary(state: State, profileId: string, now = new Date()): stri
   for (const id of new Set(sessions.flatMap((s) => s.items.map((i) => i.exerciseId)))) {
     const best = bestSet(state, profileId, id);
     const max = workingMax(state, profileId, id);
-    if (best) lines.push(`- ${exerciseById.get(id)?.name ?? id}: best ${best.kg ? `${tidy(best.kg)} kg x ` : ''}${best.reps}${max ? `, ${max.tested ? 'tested' : 'estimated'} 1RM ${tidy(Math.round(max.kg))} kg` : ''}`);
+    if (best) lines.push(`- ${exerciseById.get(id)?.name ?? id}: best ${loadWords(best)}${best.reps}${max ? `, ${max.tested ? 'tested' : 'estimated'} 1RM ${tidy(Math.round(max.kg))} kg` : ''}`);
   }
   const runs = state.runs.filter((r) => r.profileId === profileId && r.at >= from);
   const km = runs.reduce((n, r) => n + (r.km ?? 0), 0);

@@ -8,8 +8,9 @@ import { bodyNow, FOCUS, personOf } from '../logic/goals';
 import { addProfile, getState, parseState, removeProfile, setState, update, useProfile, useStore } from '../logic/store';
 import { ownedSet, uid } from '../logic/trainer';
 import { tidy } from '../logic/strength';
-import { barLoads, dumbbellLoads, KETTLEBELL_SIZES, PLATE_SIZES } from '../logic/weights';
-import type { Focus, OwnedEquipment, Profile, Weights } from '../logic/types';
+import { barLoads, dumbbellLoads, bandKey, KETTLEBELL_SIZES, PLATE_SIZES } from '../logic/weights';
+import { BAND_COLORS, swatch } from '../data/bands';
+import type { Band as ResistanceBand, Focus, OwnedEquipment, Profile, Weights } from '../logic/types';
 import { BmiLine } from './Body';
 import { Band, Choice, ConfirmButton, MultiChoice, NumField } from '../ui/kit';
 
@@ -120,6 +121,42 @@ function Sizes({ label, sizes, chosen, onChange }: { label: string; sizes: numbe
   );
 }
 
+function MyBands() {
+  const s = useStore();
+  const { bands } = s.weights;
+  const [color, setColor] = useState('');
+  const [kg, setKg] = useState<number>();
+  const [round, setRound] = useState(0);
+  const save = (next: ResistanceBand[]) => update((x) => ({ weights: { ...x.weights, bands: next.sort((a, b) => a.kg - b.kg) } }));
+  const twice = bands.some((b) => b.color === color && b.kg === kg);
+  return (
+    <section id="bands">
+      <h2>My resistance bands</h2>
+      <p>Colours mean different resistances from brand to brand, so enter the number for each of your own bands.</p>
+      <ul className="bands">{bands.map((b) => (
+        <li key={bandKey(b)} className="row"><span><i style={{ background: swatch(b.color) }} />{b.color}, {tidy(b.kg)} kg</span><ConfirmButton ask="Tap to remove" onConfirm={() => save(bands.filter((o) => o !== b))}>Remove</ConfirmButton></li>
+      ))}</ul>
+      <form key={round} className="stack" onSubmit={(e) => {
+        e.preventDefault();
+        if (!color || !kg || twice) return;
+        save([...bands, { color, kg }]);
+        if (!ownedSet(s).has('bands')) update((x) => ({ equipment: [...x.equipment, { id: uid(), name: 'Resistance bands', unlocks: ['bands'] }] }));
+        setColor(''); setKg(undefined); setRound(round + 1);
+      }}>
+        <div className="two">
+          <label className="field"><span>Band colour</span>
+            <select value={color} onChange={(e) => setColor(e.target.value)}><option value="" disabled>Choose</option>{BAND_COLORS.map(([n]) => <option key={n}>{n}</option>)}</select>
+          </label>
+          <NumField label="Resistance" unit="kg" max={150} value={kg} onChange={setKg} />
+        </div>
+        <p className="small">Look on the band or its packaging. If it shows a range, enter the highest number, and do the same for every band. For pounds, divide by 2.2.</p>
+        {twice && <p className="note" role="status">That band is already on your list.</p>}
+        <button disabled={!color || !kg || twice}>Add band</button>
+      </form>
+    </section>
+  );
+}
+
 /** Plates, bars and kettlebells, so that the trainer only suggests weights that exist. */
 function MyWeights() {
   const s = useStore();
@@ -223,6 +260,7 @@ export function Equipment() {
           {s.equipment.length ? [...s.equipment].reverse().map((e) => <Item key={e.id} item={e} />) : <p>Nothing yet. Your program will use bodyweight exercises.</p>}
         </section>
         <MyWeights />
+        <MyBands />
         <section>
           <h2>Smallest weight jump</h2>
           <p>How much you can add at a time. Your trainer uses this when it raises a weight.</p>

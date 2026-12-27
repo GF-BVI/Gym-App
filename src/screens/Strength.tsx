@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { exerciseById, type Exercise } from '../data/exercises';
 import { update, useProfile, useStore } from '../logic/store';
-import { bestSet, doneSets, sessionVolume, tidy } from '../logic/strength';
+import { beats, bestSet, doneSets, loadWords, sessionVolume, tidy } from '../logic/strength';
 import { dayPlan, sportsOf } from '../logic/planner';
 import { SportWhy } from './Sport';
 import { partsFor } from '../data/sports';
-import { barLoadsFor } from '../logic/weights';
+import { swatch } from '../data/bands';
+import { bandKey, bandsFor, barLoadsFor, usesBand } from '../logic/weights';
 import { FOCUS, focusNames } from '../logic/goals';
 import { buildProgram, defaultItem, nextDay, nextTarget, ownedSet, PATTERN_WORDS, sportSlots, startSession, swaps, uid } from '../logic/trainer';
-import type { ExerciseLog, Program, ProgramItem, Session, SetLog } from '../logic/types';
+import type { Band, ExerciseLog, Program, ProgramItem, Session, SetLog } from '../logic/types';
 import { Still } from '../ui/Figure';
-import { Band, ConfirmButton, EffortField, fmtTime, NumField } from '../ui/kit';
+import { Band as Header, ConfirmButton, EffortField, fmtTime, NumField } from '../ui/kit';
 import { ExerciseList } from './Library';
 
 const unitOf = (i: ProgramItem) => (exerciseById.get(i.exerciseId)?.load === 'time' ? ' s' : ' reps');
@@ -37,7 +38,7 @@ export function Strength() {
   if (!program) {
     return (
       <>
-        <Band tone="strength" title="Your strength program"><p>Your trainer picks exercises for {me.days} days a week from the equipment you own, then adjusts weights and reps from what you log.</p>{sports.length > 0 && <p>One program covers {new Intl.ListFormat('en').format(sports)} together, with fast work first.</p>}{extras && <p>For {focusNames(me.focus)}, it puts extra focus on {extras}.</p>}</Band>
+        <Header tone="strength" title="Your strength program"><p>Your trainer picks exercises for {me.days} days a week from the equipment you own, then adjusts weights and reps from what you log.</p>{sports.length > 0 && <p>One program covers {new Intl.ListFormat('en').format(sports)} together, with fast work first.</p>}{extras && <p>For {focusNames(me.focus)}, it puts extra focus on {extras}.</p>}</Header>
         <main className="stack">
           {![...ownedSet(s)].some((o) => o !== 'spinbike' && o !== 'treadmill') && <p className="note">You haven't listed any strength equipment, so this will be a bodyweight program. <a href="#equipment">List your equipment first</a></p>}
           <button className="primary" onClick={build}>Build my program</button>
@@ -49,10 +50,10 @@ export function Strength() {
   }
   return (
     <>
-      <Band tone="strength" title={draft ? draft.name : next?.name ?? 'Your program'}>
+      <Header tone="strength" title={draft ? draft.name : next?.name ?? 'Your program'}>
         <p>{draft ? 'Workout in progress.' : 'Next strength session'}</p>
         {draft ? <a className="button light" href="#workout">Continue</a> : next && next.items.length > 0 && <button className="light" onClick={() => begin(next.id)}>Start workout</button>}
-      </Band>
+      </Header>
       <main>
         {!draft && plan.ease && <p className="note">{plan.ease} This session will have one set less on each exercise.</p>}
         {!draft && !plan.lift && <p className="note">You play {plan.matchIn === 0 ? 'today' : 'tomorrow'}, so your trainer would rest from strength work. <a href="#matches">Season planner</a></p>}
@@ -74,7 +75,7 @@ export function Strength() {
                 const e = exerciseById.get(i.exerciseId);
                 if (!e) return null;
                 const t = nextTarget(s, me.id, i);
-                return <a key={i.exerciseId} href={`#exercise-${e.id}`}><Still id={e.anim} t={0.8} /><span><b>{e.name}</b><small>{i.sets} sets of {i.min} to {i.max}{unitOf(i)}{t.kg ? `, next ${tidy(t.kg)} kg` : ''}</small></span></a>;
+                return <a key={i.exerciseId} href={`#exercise-${e.id}`}><Still id={e.anim} t={0.8} /><span><b>{e.name}</b><small>{i.sets} sets of {i.min} to {i.max}{unitOf(i)}{t.band ? `, next ${t.band.color.toLowerCase()} band` : t.kg ? `, next ${tidy(t.kg)} kg` : ''}</small></span></a>;
               })}
               {!d.items.length && <p>No exercises yet.</p>}
             </div>
@@ -104,7 +105,7 @@ export function EditPlan() {
     const day = program.days.find((d) => d.id === adding);
     return (
       <>
-        <Band tone="strength" title={`Add to ${day?.name}`}><button className="light" onClick={() => setAdding(null)}>Back to program</button></Band>
+        <Header tone="strength" title={`Add to ${day?.name}`}><button className="light" onClick={() => setAdding(null)}>Back to program</button></Header>
         <main><ExerciseList onPick={(e) => { patchDay(adding, (l) => (l.some((i) => i.exerciseId === e.id) ? l : [...l, defaultItem(e, me)])); setAdding(null); scrollTo(0, 0); }} /></main>
       </>
     );
@@ -112,7 +113,7 @@ export function EditPlan() {
   const owned = ownedSet(s);
   return (
     <>
-      <Band tone="strength" title="Edit program" back="#strength" />
+      <Header tone="strength" title="Edit program" back="#strength" />
       <main>
         {program.days.map((d) => (
           <section key={d.id} className="edit-day">
@@ -176,6 +177,18 @@ function Rate({ id }: { id: string }) {
   );
 }
 
+function BandSelect({ label, bands, value, onChange }: { label: string; bands: Band[]; value?: Band; onChange: (b: Band | undefined) => void }) {
+  // A band that was removed from the list stays readable on the set that used it.
+  const all = value && !bands.some((b) => bandKey(b) === bandKey(value)) ? [...bands, value] : bands;
+  return (
+    <span className="bandpick" style={{ '--band': value ? swatch(value.color) : 'transparent' } as CSSProperties}>
+      <select aria-label={label} value={value ? bandKey(value) : ''} onChange={(e) => onChange(all.find((b) => bandKey(b) === e.target.value))}>
+        <option value="">None</option>{all.map((b) => <option key={bandKey(b)} value={bandKey(b)}>{b.color}, {tidy(b.kg)} kg</option>)}
+      </select>
+    </span>
+  );
+}
+
 /** What to put on the bar for the next set. */
 function Plates({ e, kg }: { e: Exercise; kg: number }) {
   const s = useStore();
@@ -197,7 +210,7 @@ export function Workout() {
     const volume = sessionVolume(done.session);
     return (
       <>
-        <Band tone="strength" title="Workout saved"><p>{sets} set{sets === 1 ? '' : 's'}{volume ? `, ${Math.round(volume).toLocaleString()} kg lifted in total` : ''}.</p></Band>
+        <Header tone="strength" title="Workout saved"><p>{sets} set{sets === 1 ? '' : 's'}{volume ? `, ${Math.round(volume).toLocaleString()} kg lifted in total` : ''}.</p></Header>
         <main>
           {done.records.length > 0 && <section><h2>New personal bests</h2><ul>{done.records.map((r) => <li key={r}>{r}</li>)}</ul></section>}
           <Rate id={done.session.id} />
@@ -210,7 +223,7 @@ export function Workout() {
       </>
     );
   }
-  if (!draft) return <><Band tone="strength" title="No workout in progress" back="#strength" /><main><a className="button primary" href="#strength">Choose a workout</a></main></>;
+  if (!draft) return <><Header tone="strength" title="No workout in progress" back="#strength" /><main><a className="button primary" href="#strength">Choose a workout</a></main></>;
 
   const setItems = (fn: (l: ExerciseLog[]) => ExerciseLog[]) => update((x) => (x.drafts[me.id] ? { drafts: { ...x.drafts, [me.id]: { ...x.drafts[me.id], items: fn(x.drafts[me.id].items) } } } : {}));
   const patchSet = (id: string, n: number, p: Partial<SetLog>) => setItems((l) => l.map((i) => (i.exerciseId === id ? { ...i, log: i.log.map((o, j) => (j === n ? { ...o, ...p } : o)) } : i)));
@@ -222,9 +235,9 @@ export function Workout() {
     const session: Session = { ...draft, mins: spent >= 1 && spent <= 180 ? spent : undefined, items: draft.items.map((i) => ({ ...i, advice: undefined, log: doneSets(i.log) })).filter((i) => i.log.length) };
     const records = session.items.flatMap((i) => {
       const old = bestSet(s, me.id, i.exerciseId);
-      const top = i.log.reduce((a, b) => (b.kg > a.kg || (b.kg === a.kg && b.reps > a.reps) ? b : a));
-      if (!old || top.kg < old.kg || (top.kg === old.kg && top.reps <= old.reps)) return [];
-      return [`${exerciseById.get(i.exerciseId)!.name}: ${top.kg ? `${tidy(top.kg)} kg x ` : ''}${top.reps}${unitOf(i)}`];
+      const top = i.log.reduce((a, b) => (beats(i.exerciseId, b, a) ? b : a));
+      if (!old || !beats(i.exerciseId, top, old)) return [];
+      return [`${exerciseById.get(i.exerciseId)!.name}: ${loadWords(top)}${top.reps}${unitOf(i)}`];
     });
     update((x) => { const { [me.id]: _, ...drafts } = x.drafts; return { drafts, sessions: [...x.sessions, session] }; });
     setDone({ session, records });
@@ -233,31 +246,34 @@ export function Workout() {
   const add = (e: Exercise) => {
     const item = defaultItem(e, me);
     const t = nextTarget(s, me.id, item);
-    setItems((l) => (l.some((i) => i.exerciseId === e.id) ? l : [...l, { ...item, advice: t.why, log: Array.from({ length: item.sets }, () => ({ kg: t.kg, reps: t.reps, done: false })) }]));
+    setItems((l) => (l.some((i) => i.exerciseId === e.id) ? l : [...l, { ...item, advice: t.why, log: Array.from({ length: item.sets }, () => ({ kg: t.kg, ...(t.band ? { band: t.band } : {}), reps: t.reps, done: false })) }]));
     setAdding(false);
   };
 
-  if (adding) return <><Band tone="strength" title="Add an exercise"><button className="light" onClick={() => setAdding(false)}>Back to workout</button></Band><main><ExerciseList onPick={add} /></main></>;
+  if (adding) return <><Header tone="strength" title="Add an exercise"><button className="light" onClick={() => setAdding(false)}>Back to workout</button></Header><main><ExerciseList onPick={add} /></main></>;
   return (
     <>
-      <Band tone="strength" title={draft.name} back="#strength">{draft.ease && <p>Lighter today. {draft.ease}</p>}<p>Tick each set when it's done. Everything saves as you go.</p></Band>
+      <Header tone="strength" title={draft.name} back="#strength">{draft.ease && <p>Lighter today. {draft.ease}</p>}<p>Tick each set when it's done. Everything saves as you go.</p></Header>
       <main className={rest ? 'resting' : undefined}>
         {draft.items.map((i) => {
           const e = exerciseById.get(i.exerciseId)!;
           const power = e.pattern === 'power';
           // Bodyweight exercises take added weight, such as a vest or belt.
           const weighted = e.load !== 'time' && !power;
+          const bands = bandsFor(s, e);
           return (
             <section key={e.id} className="lift">
               <a className="lift-head" href={`#exercise-${e.id}`}><Still id={e.anim} t={0.8} /><span><b>{e.name}</b><small>How to do it</small></span></a>
               {i.advice && <p className="advice">{i.advice}</p>}
+              {usesBand(e) && !bands.length && <p className="small"><a href="#equipment">Add your bands by colour</a>, and your trainer will tell you which one to use.</p>}
               <Plates e={e} kg={(i.log.find((l) => !l.done) ?? i.log.at(-1))?.kg ?? 0} />
               <div className={`sets${weighted ? '' : ' nokg'}`}>
-                <div className="sets-head" aria-hidden="true"><span>Set</span>{weighted && <span>{e.load === 'body' ? '+ kg' : 'kg'}</span>}<span>{e.load === 'time' ? 'Seconds' : 'Reps'}</span><span>Effort</span><span>Done</span></div>
+                <div className="sets-head" aria-hidden="true"><span>Set</span>{weighted && <span>{bands.length ? 'Band' : e.load === 'body' ? '+ kg' : 'kg'}</span>}<span>{e.load === 'time' ? 'Seconds' : 'Reps'}</span><span>Effort</span><span>Done</span></div>
                 {i.log.map((l, n) => (
                   <div key={n} className={l.done ? 'done' : undefined}>
                     <span>{n + 1}</span>
-                    {weighted && <NumField hideLabel label={`Set ${n + 1} ${e.load === 'body' ? 'added weight' : 'weight'} in kg`} max={1000} value={l.kg || undefined} onChange={(v) => setItems((all) => all.map((o) => (o.exerciseId === e.id ? { ...o, log: o.log.map((m, j) => (j === n || (j > n && !m.done && m.kg === l.kg) ? { ...m, kg: v ?? 0 } : m)) } : o)))} />}
+                    {bands.length > 0 && <BandSelect label={`Set ${n + 1} band`} bands={bands} value={l.band} onChange={(band) => setItems((all) => all.map((o) => (o.exerciseId === e.id ? { ...o, log: o.log.map((m, j) => (j === n || (j > n && !m.done && m.band?.color === l.band?.color && m.band?.kg === l.band?.kg) ? { ...m, band, kg: 0 } : m)) } : o)))} />}
+                    {weighted && !bands.length && <NumField hideLabel label={`Set ${n + 1} ${e.load === 'body' ? 'added weight' : 'weight'} in kg`} max={1000} value={l.kg || undefined} onChange={(v) => setItems((all) => all.map((o) => (o.exerciseId === e.id ? { ...o, log: o.log.map((m, j) => (j === n || (j > n && !m.done && m.kg === l.kg) ? { ...m, kg: v ?? 0 } : m)) } : o)))} />}
                     <NumField hideLabel whole label={`Set ${n + 1} ${e.load === 'time' ? 'seconds' : 'reps'}`} max={999} value={l.reps} onChange={(v) => patchSet(e.id, n, { reps: v ?? 0 })} />
                     <select aria-label={`Set ${n + 1} effort`} value={l.effort ?? ''} onChange={(ev) => patchSet(e.id, n, { effort: ev.target.value ? Number(ev.target.value) : undefined })}>
                       <option value="">Rate</option><option value="6">Easy</option><option value="8">Good</option><option value="9">Hard</option><option value="10">All-out</option>

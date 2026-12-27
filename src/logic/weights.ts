@@ -1,9 +1,9 @@
 import type { Exercise } from '../data/exercises';
-import type { State, Weights } from './types';
+import type { Band, State, Weights } from './types';
 
 export const PLATE_SIZES = [0.5, 1, 1.25, 2, 2.5, 5, 10, 15, 20, 25];
 export const KETTLEBELL_SIZES = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32];
-export const emptyWeights = (): Weights => ({ plates: [], kettlebells: [] });
+export const emptyWeights = (): Weights => ({ plates: [], kettlebells: [], bands: [] });
 
 /** A load you can put on a bar, with the plates for one side, heaviest first. */
 export interface BarLoad { kg: number; bar: number; side: number[] }
@@ -53,6 +53,16 @@ export function ownLoads(state: State, e: Exercise): number[] | null {
   const bells = e.load === 'kettlebell' || (e.load === 'dumbbell' && e.needs[0].includes('kettlebell') && !has(state, 'dumbbells'));
   return bells && state.weights.kettlebells.length ? [...state.weights.kettlebells].sort((a, b) => a - b) : null;
 }
+
+export const usesBand = (e: Exercise) => e.needs.some((group) => group.every((id) => id === 'bands'));
+/** On an assisted pull-up a stronger band makes it easier. */
+export const helps = (exerciseId: string) => exerciseId === 'band-pulldown';
+export const bandKey = (b: Band) => `${b.color}|${b.kg}`;
+export const bandName = (b: Band) => `${b.color} band (${Math.round(b.kg * 100) / 100} kg)`;
+
+/** The person's bands for an exercise, easiest first. */
+export const bandsFor = (state: State, e: Exercise): Band[] =>
+  usesBand(e) ? [...state.weights.bands].sort((a, b) => (helps(e.id) ? b.kg - a.kg : a.kg - b.kg)) : [];
 
 /** Closest weight at or under the wanted one, or the lightest there is. */
 export const closest = (loads: number[], kg: number) => loads.filter((l) => l <= kg + 0.001).at(-1) ?? loads[0];
