@@ -1,37 +1,20 @@
 import { TEST_EVERY_DAYS } from '../data/tests';
+import { eventsBetween } from './calendar';
+import { dateKey, daysAgo, daysTo, localDay, plusDays } from './dates';
 import { isRace, taperDays } from './events';
 import { lighterWeek } from './season';
-import type { Check, Court, EventSport, MatchDay, Profile, Sport, State } from './types';
+import type { Check, Court, EventSport, Profile, Sport, State } from './types';
 
-const DAY = 86400000;
-export const localDay = (at: string | Date) => {
-  const d = new Date(at);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-};
-export const daysAgo = (at: string, now = new Date()) => Math.round((localDay(now).getTime() - localDay(at).getTime()) / DAY);
-export const dateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-/** Days until a YYYY-MM-DD date in local time. */
-export function daysTo(date: string, now = new Date()) {
-  const [y, m, d] = date.split('-').map(Number);
-  return Math.round((new Date(y, m - 1, d).getTime() - localDay(now).getTime()) / DAY);
-}
+export { dateKey, daysAgo, daysTo, localDay };
 
 const isSport = (f: string): f is Sport => f === 'tennis' || f === 'padel' || f === 'golf';
 export const sportsOf = (p: Profile) => p.focus.filter(isSport);
 
 export interface Coming { in: number; sport: EventSport; big: boolean; km?: number }
 
-/** Planned matches and usual playing days, soonest first. */
-export function coming(state: State, profileId: string, now = new Date(), days = 7): Coming[] {
-  const p = state.profiles.find((x) => x.id === profileId);
-  const planned = state.matches.filter((m) => m.profileId === profileId).map((m: MatchDay) => ({ in: daysTo(m.date, now), sport: m.sport, big: m.big, ...(m.km ? { km: m.km } : {}) }))
-    .filter((m) => m.in >= 0 && m.in <= days);
-  const sport = p && sportsOf(p)[0];
-  const usual: Coming[] = sport && p.playDays?.length
-    ? Array.from({ length: days + 1 }, (_, i) => i).filter((i) => p.playDays!.includes((now.getDay() + i) % 7) && !planned.some((m) => m.in === i)).map((i) => ({ in: i, sport, big: false }))
-    : [];
-  return [...planned, ...usual].sort((a, b) => a.in - b.in || Number(b.big) - Number(a.big));
-}
+/** Planned matches, races and rides from today on, soonest first. Weekly ones are included. */
+export const coming = (state: State, profileId: string, now = new Date(), days = 7): Coming[] =>
+  eventsBetween(state, profileId, dateKey(now), plusDays(dateKey(now), days)).map((m) => ({ in: daysTo(m.date, now), sport: m.sport, big: m.big, ...(m.km ? { km: m.km } : {}) }));
 
 /** A match that calls for an easy day afterwards. Golf counts only when it felt hard. */
 export const hardMatch = (c: Court) =>
@@ -73,8 +56,9 @@ export function dayPlan(state: State, profileId: string, now = new Date()): DayP
   const matchIn = first ? first.in : null;
   const check = todaysCheck(state, profileId, now);
   const match = state.courts.filter((c) => c.profileId === profileId && daysAgo(c.at, now) === 1).find(hardMatch);
+  const past = eventsBetween(state, profileId, plusDays(dateKey(now), -14), plusDays(dateKey(now), -1));
   // A main race needs three easy days, any other one day.
-  const race = state.matches.filter((m) => m.profileId === profileId && isRace(m.sport)).map((m) => ({ ...m, ago: -daysTo(m.date, now) })).filter((m) => m.ago >= 1 && m.ago <= (m.big ? 3 : 1)).sort((a, b) => a.ago - b.ago)[0];
+  const race = past.filter((m) => isRace(m.sport)).map((m) => ({ ...m, ago: -daysTo(m.date, now) })).filter((m) => m.ago <= (m.big ? 3 : 1)).sort((a, b) => a.ago - b.ago)[0];
   const after = match ? { sport: match.sport, days: 1 } : race && { sport: race.sport, days: race.ago };
   const busy = (d: number) => next.some((m) => m.in === d);
   const free = [0, 1, 2, 3, 4, 5, 6].filter((d) => !busy(d) && !busy(d + 1)).length;
@@ -86,7 +70,7 @@ export function dayPlan(state: State, profileId: string, now = new Date()): DayP
     : after ? (isRace(after.sport) ? `You raced ${after.days === 1 ? 'yesterday' : `${after.days} days ago`}.` : 'You had a hard match yesterday.')
     : squeeze ? 'You play tomorrow.' : undefined;
   // Two easier weeks after a half marathon or longer, our own choice.
-  const recover = !big && state.matches.some((m) => m.profileId === profileId && m.sport === 'running' && (m.km ?? 0) >= 21 && daysTo(m.date, now) < 0 && daysTo(m.date, now) >= -14);
+  const recover = !big && past.some((m) => m.sport === 'running' && (m.km ?? 0) >= 21);
   const light = !big && !recover && lighterWeek(state, profileId, now);
   const ease = tired ?? (big ? `Your main event is ${big.in === 0 ? 'today' : big.in === 1 ? 'tomorrow' : `in ${big.in} days`}.` : recover ? 'You ran a long race in the last two weeks, so everything stays easy.' : undefined);
   const taper = big && isRace(big.sport) ? { in: big.in, sport: big.sport } : undefined;

@@ -74,7 +74,7 @@ export function Strength() {
       <main>
         {!draft && light.now && <p className="note">This is a lighter week{light.match ? ` for your main ${light.match} event` : ''}: about half the sets and 10% less weight.</p>}
         {!draft && plan.ease && !light.now && <p className="note">{plan.ease} This session will have one set less on each exercise.</p>}
-        {!draft && !plan.lift && <p className="note">{playWords(plan)}, so your trainer would rest from strength work. <a href="#matches">Season planner</a></p>}
+        {!draft && !plan.lift && <p className="note">{playWords(plan)}, so your trainer would rest from strength work. <a href="#matches">My sporting calendar</a></p>}
         {from && <p className="small">You follow {program.name}{from.author ? ` by ${from.author}` : ''}{program.startedAt ? `, started on ${fmtDate(program.startedAt)}` : ''}{program.weeks ? `, made for ${program.weeks} weeks` : ''}. <a href={`#program-${from.id}`}>About this program</a></p>}
         {program.name && roundsNote(program, me) && <p className="small">{roundsNote(program, me)}</p>}
         <nav className="list" aria-label="More strength training"><a href="#workouts"><b>My workouts</b><span>Single sessions</span></a><a href="#videos"><b>Follow a video</b><span>Men's Health and Renshaw</span></a><a href="#programs"><b>Programs</b><span>Switch or add one</span></a></nav>

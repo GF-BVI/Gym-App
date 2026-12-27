@@ -1,7 +1,8 @@
 import { exerciseById, isOwn } from '../data/exercises';
 import { TESTS } from '../data/tests';
 import { GOAL_KINDS } from './goals';
-import type { State } from './types';
+import { dateKey, firstOn } from './dates';
+import type { MatchDay, State } from './types';
 
 type Rec = Record<string, unknown>;
 const obj = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -18,6 +19,8 @@ const logged = (i: unknown): i is Rec => planned(i) && Array.isArray(i.log) && i
 const LOADS = new Set(['barbell', 'dumbbell', 'kettlebell', 'machine', 'body', 'time']);
 const program = (p: unknown): p is Rec => obj(p) && Array.isArray(p.days) && p.days.every((d) => obj(d) && text(d.id) && Array.isArray(d.items) && d.items.every(planned));
 const template = (i: unknown): i is Rec => obj(i) && text(i.name) && Array.isArray(i.picks) && num(i.sets) && num(i.min) && num(i.max);
+const DATE = /^\d{4}-\d\d-\d\d$/;
+const weekly = (v: unknown) => obj(v) && (v.until === undefined || DATE.test(String(v.until))) && (v.skip === undefined || (Array.isArray(v.skip) && v.skip.every(text)));
 /** What each kind of record needs so that no screen trips over it. */
 const CHECKS: Record<string, (r: Rec) => boolean> = {
   profiles: (r) => text(r.id) && text(r.name),
@@ -28,7 +31,8 @@ const CHECKS: Record<string, (r: Rec) => boolean> = {
   courts: (r) => mine(r) && sport(r.sport) && num(r.mins),
   checks: (r) => mine(r) && mark(r.sleep) && mark(r.energy) && mark(r.legs),
   tests: (r) => mine(r) && text(r.kind) && r.kind in TESTS && num(r.value),
-  matches: (r) => text(r.id) && text(r.profileId) && /^\d{4}-\d\d-\d\d$/.test(String(r.date)) && (sport(r.sport) || r.sport === 'running' || r.sport === 'cycling'),
+  matches: (r) => text(r.id) && text(r.profileId) && DATE.test(String(r.date)) && (sport(r.sport) || r.sport === 'running' || r.sport === 'cycling')
+    && (r.time === undefined || /^\d\d:\d\d$/.test(String(r.time))) && (r.km === undefined || num(r.km)) && (r.target === undefined || num(r.target)) && (r.repeat === undefined || weekly(r.repeat)),
   saved: (r) => text(r.id) && text(r.profileId) && program(r),
   templates: (r) => text(r.id) && text(r.name) && Array.isArray(r.days) && r.days.every((d) => obj(d) && Array.isArray(d.items) && d.items.every(template)),
   workouts: (r) => text(r.id) && text(r.name) && Array.isArray(r.items) && r.items.every(planned),
@@ -43,7 +47,7 @@ const CHECKS: Record<string, (r: Rec) => boolean> = {
 };
 
 /** Leaves out damaged records, so that one bad entry can't stop the app. Returns how many were left out. */
-export function repair(s: State): { state: State; dropped: number } {
+export function repair(s: State, now = new Date()): { state: State; dropped: number } {
   let dropped = 0;
   const out = { ...s } as State & Rec;
   for (const [k, ok] of Object.entries(CHECKS)) {
@@ -71,5 +75,16 @@ export function repair(s: State): { state: State; dropped: number } {
   }
   out.runPlans = keep(s.runPlans, text);
   out.ridePlans = keep(s.ridePlans, (p) => obj(p) && (p.id === 'feel' || p.id === 'power') && date(p.at) && (p.rides === 2 || p.rides === 3) && num(p.round));
+  // Usual playing days became weekly events in the calendar, starting with the next one.
+  const usual = out.profiles.flatMap((p): MatchDay[] => {
+    const first = p.focus?.find(sport) as MatchDay['sport'] | undefined;
+    return first && Array.isArray(p.playDays) ? p.playDays.filter((d) => Number.isInteger(d) && d >= 0 && d < 7)
+      .map((d) => ({ id: `usual-${p.id}-${d}`, profileId: p.id, date: firstOn(dateKey(now), d), sport: first, big: false, repeat: {} })) : [];
+  });
+  if (usual.length) {
+    const known = new Set(out.matches.map((m) => m.id));
+    out.matches = [...out.matches, ...usual.filter((m) => !known.has(m.id))];
+    out.profiles = out.profiles.map((p) => { if (!p.focus?.some(sport)) return p; const { playDays: _, ...rest } = p; return rest; });
+  }
   return { state: out, dropped };
 }
