@@ -207,7 +207,7 @@ export interface Session {
 
 export interface OneRm { id: string; profileId: string; at: string; exerciseId: string; kg: number }
 export type RunType = 'long' | 'sprint' | 'lap';
-export interface Run { /** Chosen by the person. Without it the session decides, see runtype.ts. */ type?: RunType; id: string; profileId: string; at: string; secs: number; km?: number; planSession?: string; workoutId?: string; effort?: number; hr?: number;
+export interface Run { /** Chosen by the person. Without it the session decides, see runtype.ts. */ type?: RunType; id: string; profileId: string; at: string; secs: number; km?: number; planSession?: string; /** From a week that the person does again, so the session is open again. */ redo?: true; workoutId?: string; effort?: number; hr?: number;
   peakHr?: number;
   /** Packed route, see track.ts. */
   route?: string;

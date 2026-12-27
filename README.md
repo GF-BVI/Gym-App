@@ -6,8 +6,9 @@ An installable web app for strength, running and cycling training. Built for And
 - **Library:** 111 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
 - **My workouts:** 21 single sessions of our own, filtered by goal, level, muscle, time and equipment, plus workouts you save yourself.
 - **Programs:** US government programs and well-known methods with their sources. Add your own from text, a screenshot, a PDF or a program file, which is read on the phone and stays there.
+- **Family programs:** private programs travel with the app as an encrypted file (`public/family.bin`). They open once per phone with a code that is not in this repository.
 - **Lighter weeks:** half the sets and 10% less weight after a number of training weeks, moved for main events, and yours to move or skip.
-- **Running:** three kinds of runs (long runs, sprints and hills, laps and field), guided plans to a first 5 km and 10 km, and distance, pace, map and elevation from the phone's GPS while the app is open.
+- **Running:** three kinds of runs (long runs, sprints and hills, laps and field), guided plans to a first 5 km and 10 km and to faster times, 10-20-30 runs, and distance, pace, map and elevation from the phone's GPS while the app is open.
 - **My hills:** saved slopes with length, climb and gradient, for timed hill sprints of 30 to 400 m.
 - **Field runs:** rugby field lines and figure eights, and eight cone drills on tennis or padel court sizes, each with a drawing.
 - **Running coach:** a 12-minute test, a level on our own ten-step scale, target paces and four-week plans.

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { SOURCES } from '../data/benchmarks';
 import { planById } from '../data/running';
+import { choosePlan, doneSessions } from '../logic/runplan';
 import { daysAgo } from '../logic/coach';
 import { COACH_GOALS, coachId, COACH_WEEKS, LONG_SLOWEST, longPace, nextLevelAt, paceRange, paces, predict, readCoachId, runLevel, startLong, TEST_STEPS, vo2From12, type PaceId } from '../logic/runcoach';
 import { didSaveFail, update, useProfile, useStore } from '../logic/store';
@@ -21,7 +22,8 @@ export function CoachScreen() {
   const last = tests.at(-1);
   const plan = planById(s.runPlans[me.id]);
   const mine = plan && readCoachId(plan.id);
-  const done = new Set(s.runs.filter((r) => r.profileId === me.id).map((r) => r.planSession));
+  const beginner = plan?.id === '5k9' || plan?.id === '5k';
+  const done = doneSessions(s, me.id);
   const left = plan?.sessions.filter((x) => !done.has(x.id)).length ?? 0;
   const wish = s.goals.find((g) => g.profileId === me.id && g.kind === 'distance')?.target ?? 5;
   const [goal, setGoal] = useState(mine?.goal ?? (wish > 10 ? 21 : wish > 5 ? 10 : 5));
@@ -61,7 +63,7 @@ export function CoachScreen() {
               <section>
                 <h2>Start with First steps to 5 km</h2>
                 <p>At this level, short runs with walks in between build you up best. Test again when you finish that plan.</p>
-                <button className="primary" onClick={() => { update((x) => ({ runPlans: { ...x.runPlans, [me.id]: '5k' } })); location.hash = '#run'; }}>{plan?.id === '5k' ? 'Open my plan' : 'Choose First steps to 5 km'}</button>
+                <button className="primary" onClick={() => { if (!beginner) update((x) => choosePlan(x, me.id, '5k9')); location.hash = '#run'; }}>{beginner ? 'Open my plan' : 'Choose First steps to 5 km'}</button>
               </section>
             ) : (
               <section>

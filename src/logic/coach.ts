@@ -10,7 +10,7 @@ import { bodyNow, currentFor, FOCUS, GOAL_KINDS, MEASURES, showGoal } from './go
 import { isRace } from './events';
 import { dateKey, daysAgo, dayPlan, daysTo, localDay, sportsOf } from './planner';
 import { currentFtp } from './power';
-import { LONG_SLOWEST, longPace, paces } from './runcoach';
+import { doneSessions } from './runplan';
 import { loadCheck } from './review';
 import { bestSet, loadWords, tidy, workingMax } from './strength';
 import { nextDay, ownedSet } from './trainer';
@@ -77,7 +77,7 @@ export function zoneMinutes(state: State, profileId: string, now = new Date()): 
 
 export function nextRun(state: State, profileId: string, now = new Date()): RunSession | null {
   const plan = planById(state.runPlans[profileId]);
-  const done = new Set(state.runs.filter((r) => r.profileId === profileId).map((r) => r.planSession));
+  const done = doneSessions(state, profileId);
   const left = plan?.sessions.filter((s) => !done.has(s.id)) ?? [];
   const first = left[0];
   if (!first?.hard) return first ?? null;
@@ -121,15 +121,7 @@ export function nextRide(state: State, profileId: string, now = new Date()): Wor
   return alternate(WORKOUTS, (w) => w.zone === 'z2', past, gentle);
 }
 
-export const fitFor = (state: State, profileId: string): FitSession[] => fitSessions(currentFor(state, profileId, 'five'));
-
-/** Long run pace from the running test, or else from the best 5 km. With neither, only the slowest pace is known. */
-export function longPaceFor(state: State, profileId: string): { pace: [number, number]; from: 'test' | 'five' | null } {
-  const test = state.tests.filter((t) => t.profileId === profileId && t.kind === 'run12').sort((a, b) => b.at.localeCompare(a.at))[0];
-  if (test) return { pace: longPace(paces(test.value).easy), from: 'test' };
-  const five = currentFor(state, profileId, 'five');
-  return five ? { pace: longPace([(five / 5) * 1.2, (five / 5) * 1.4]), from: 'five' } : { pace: [0, LONG_SLOWEST], from: null };
-}
+export const fitFor = (state: State, profileId: string): FitSession[] => fitSessions(currentFor(state, profileId, 'five'), state.profiles.find((p) => p.id === profileId)?.level);
 
 export function nextFit(state: State, profileId: string, now = new Date()): FitSession {
   const p = state.profiles.find((x) => x.id === profileId)!;

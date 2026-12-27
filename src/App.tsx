@@ -32,6 +32,7 @@ const route = () => location.hash.slice(1) || 'today';
 
 function Screen({ r }: { r: string }) {
   if (r.startsWith('exercise-')) return <ExerciseDetail id={r.slice(9)} />;
+  if (r.startsWith('programs-')) return <Programs />;
   if (r.startsWith('program-') && r !== 'program-add') return <ProgramDetail key={r} id={r.slice(8)} />;
   if (r.startsWith('session-')) return <WorkoutDetail key={r} id={r.slice(8)} />;
   if (r === 'timer-run12') return <RunTest key={r} />;

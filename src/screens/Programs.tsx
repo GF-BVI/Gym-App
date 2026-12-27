@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { exerciseById, EXERCISES } from '../data/exercises';
 import { PUBLISHED } from '../data/programs';
 import { bestText, fitTo, readProgram, type ReadDay } from '../logic/importer';
+import { CODE_LENGTH, fetchLocked, tidyCode, unlock } from '../logic/family';
 import { lightStatus } from '../logic/light';
 import { readPicture } from '../logic/ocr';
 import { dayPlan } from '../logic/planner';
@@ -30,6 +31,45 @@ export function ItemList({ items, step }: { items: ProgramItem[]; step?: number 
 
 const line = (t: Template) => [`${t.days.length} day${t.days.length === 1 ? '' : 's'}`, t.weeks && `${t.weeks} weeks`, t.author].filter(Boolean).join(', ');
 
+const LOCKED = 'gym-app-family';
+/** Opens the family's own programs, once on each phone. A link with the code does the typing. */
+function Unlock() {
+  const s = useStore();
+  const [code, setCode] = useState('');
+  const [state, setState] = useState<'' | 'busy' | 'wrong' | 'offline' | number>('');
+  const open = async (typed: string) => {
+    setState('busy');
+    try {
+      const list = await unlock(await fetchLocked(), typed);
+      if (!list) { setState('wrong'); return; }
+      update((x) => addTemplates(x, list));
+      try { localStorage.setItem(LOCKED, '1'); } catch { /* storage unavailable */ }
+      setState(list.length);
+    } catch { setState('offline'); }
+  };
+  useEffect(() => {
+    const m = /^#programs-(.+)$/.exec(location.hash);
+    if (!m) return;
+    history.replaceState(null, '', '#programs'); // the code shouldn't stay in the address
+    void open(m[1]);
+  }, []);
+  if (typeof state === 'number') return <p className="note" role="status">{state} programs are ready below.</p>;
+  if (state === 'busy') return <p className="note" role="status">Opening your programs…</p>;
+  const had = (() => { try { return !!localStorage.getItem(LOCKED); } catch { return false; } })();
+  return (
+    <details className="block" open={state !== '' || (!had && !s.templates.length)}>
+      <summary>{had ? 'Load the family programs again' : 'Unlock the family programs'}</summary>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); void open(code); }}>
+        <p>Type your family code. You only do this once on each phone.</p>
+        <label className="field"><span>Family code</span><span className="input"><input value={code} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={40} onChange={(e) => { setCode(e.target.value); setState(''); }} /></span></label>
+        {state === 'wrong' && <p className="note" role="alert">That code doesn't fit. It has 5 groups of 4 letters and digits.</p>}
+        {state === 'offline' && <p className="note" role="alert">The programs could not be loaded. Check your internet connection and try again.</p>}
+        <button disabled={tidyCode(code).length !== CODE_LENGTH}>Unlock</button>
+      </form>
+    </details>
+  );
+}
+
 export function Programs() {
   const s = useStore();
   const me = useProfile();
@@ -41,7 +81,8 @@ export function Programs() {
       <Band tone="strength" title="Programs" back="#strength"><p>{now ? `${me.name} is on ${now.name ?? 'a program from your trainer'}.` : 'Pick a program to follow, or add your own.'}</p></Band>
       <main>
         <a className="button primary" href="#program-add">Add a program</a>
-        {s.templates.length > 0 && <section><h2>Added on this phone</h2><nav className="list" aria-label="Added programs">{s.templates.map(card)}</nav></section>}
+        {!PREVIEW && <Unlock />}
+        {s.templates.length > 0 && <section><h2>Your programs</h2><nav className="list" aria-label="Added programs">{s.templates.map(card)}</nav></section>}
         <section>
           <h2>Public programs and known methods</h2>
           <p>Written in our own words from published sources, and fitted to your equipment.</p>

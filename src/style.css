@@ -373,3 +373,5 @@ p.row > b:last-child { white-space: nowrap; }
 .muscles td div { display: flex; align-items: center; gap: 12px; }
 .muscles .meter { flex: 1; margin: 0; }
 .muscles td div > span:last-child { min-width: 72px; }
+
+.note + .tiles, .button + .note, .note + .small { margin-top: 14px; }
