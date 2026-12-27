@@ -6,6 +6,8 @@ import { ZONES } from '../data/zones';
 import { fitById, fitFor, nextFit, nextRun, weekStart } from '../logic/coach';
 import { currentFor } from '../logic/goals';
 import { heartRange } from '../logic/heart';
+import { eventName, eventsBetween } from '../logic/calendar';
+import { daysTo, plusDays, when } from '../logic/dates';
 import { dateKey, dayPlan, sportsOf } from '../logic/planner';
 import { feedback, LONG_SLOWEST, paceRange, readCoachId, runLevel } from '../logic/runcoach';
 import { choosePlan, doneSessions, lastWeek, longestLately, longPaceFor, planSteps, repeatWeek } from '../logic/runplan';
@@ -143,6 +145,9 @@ export function RunScreen() {
   const fits = fitFor(s, me.id).filter((f) => !f.court || court);
   const upcoming = nextFit(s, me.id);
   const finished = plan && !next;
+  const today = dateKey(new Date());
+  const races = eventsBetween(s, me.id, today, plusDays(today, 366)).filter((e) => e.sport === 'running' && !(e.date === today && mine.some((r) => dateKey(new Date(r.at)) === today)));
+  const race = races.find((e) => e.big) ?? races[0];
   const goal = s.goals.find((g) => g.profileId === me.id && g.kind === 'distance');
   const longest = goal ? currentFor(s, me.id, 'distance', goal) ?? 0 : 0;
   // A time goal gets its plan once the distance itself is no problem.
@@ -201,6 +206,7 @@ export function RunScreen() {
           </div>
         )}
         {finished && <p className="note">You finished {plan.name}. {coachRun ? <a href="#coach">Let your coach build the next one</a> : 'Pick what comes next below, or ask your running coach.'}</p>}
+        {race && <p className="note"><b>{eventName(race)} {when(daysTo(race.date))}.</b> <a href={`#matches-${race.date}`}>Open my calendar</a></p>}
         <nav className="tiles" aria-label="Running tools">
           <a href="#coach"><b>Running coach</b><small>{test ? `Level ${runLevel(test.value)} of 10` : 'Take the test'}</small></a>
           <a href="#plan"><b>Plan my run</b><small>{routes.length ? `${routes.length} route${routes.length === 1 ? '' : 's'}` : 'Draw a route'}</small></a>

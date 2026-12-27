@@ -101,7 +101,14 @@ export interface TestResult { id: string; profileId: string; at: string; kind: T
 
 export type EventSport = Sport | 'running' | 'cycling';
 /** A planned match, round, race or ride, on a local calendar day (YYYY-MM-DD). */
-export interface MatchDay { id: string; profileId: string; date: string; sport: EventSport; big: boolean; /** Races and rides only. */ name?: string; km?: number }
+export interface MatchDay { id: string; profileId: string; date: string; sport: EventSport; big: boolean; name?: string; /** Races and rides only. */ km?: number;
+  /** Finish time to aim for in a running race, in seconds. */
+  target?: number;
+  /** Start time as HH:MM. */
+  time?: string;
+  /** Comes back every week from `date` on. Skipped weeks are listed by their date. */
+  repeat?: { until?: string; skip?: string[] };
+}
 
 export interface ProgramItem {
   exerciseId: string;

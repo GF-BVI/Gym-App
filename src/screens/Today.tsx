@@ -1,10 +1,11 @@
 import { activities, daysAgo, isLight, suggest, weekDone, weekStart, type Kind } from '../logic/coach';
-import { coming, daysTo, sportsOf, testDueIn } from '../logic/planner';
+import { sportsOf, testDueIn } from '../logic/planner';
 import { loadCheck } from '../logic/review';
 import { openTimers, type Clock } from '../logic/timers';
 import { LoadWarning } from './Review';
+import { NextEvents } from './Calendar';
 import { MorningCheck, SportLog } from './Sport';
-import { bodyNow, currentFor, FOCUS, GOAL_KINDS, progress, showGoal } from '../logic/goals';
+import { bodyNow, currentFor, GOAL_KINDS, progress, showGoal } from '../logic/goals';
 import { currentFtp } from '../logic/power';
 import { backupDue, lastBackup, update, useProfile, useStore } from '../logic/store';
 
@@ -48,10 +49,8 @@ export function Today() {
   const goals = s.goals.filter((g) => g.profileId === me.id);
   const weight = bodyNow(s, me.id).weight;
   const sports = sportsOf(me);
-  const match = coming(s, me.id, new Date(), 14)[0];
   const due = testDueIn(s, me.id);
   const backup = backupDue(s, lastBackup());
-  const main = s.matches.filter((m) => m.profileId === me.id && m.big && daysTo(m.date) > 14).sort((a, b) => a.date.localeCompare(b.date))[0];
   return (
     <>
       <header className="band ink home">
@@ -75,6 +74,7 @@ export function Today() {
         {backup && <p className="note">{backup.days === null ? 'Your training is only on this phone, and you have no backup yet.' : `Your last backup is ${backup.days} days old.`} <a href="#profiles">Save a backup</a></p>}
         <MorningCheck />
         {due === 0 && <p className="note">It's six weeks since your last fitness tests. <a href="#tests">Plan a test day</a></p>}
+        <NextEvents />
         {goals.length > 0 && (
           <section>
             <h2>My goals</h2>
@@ -91,7 +91,6 @@ export function Today() {
         <nav className="list" aria-label="More">
           {!goals.length && <a href="#goals"><b>Set a goal</b><span>Compare with published figures</span></a>}
           {all.length > 0 && <a href="#review"><b>Weekly review</b><span>What improved, what to change</span></a>}
-          <a href="#matches"><b>Season planner</b><span>{match ? `${FOCUS[match.sport].name} ${match.in === 0 ? 'today' : match.in === 1 ? 'tomorrow' : `in ${match.in} days`}` : main ? `Main event in ${Math.round(daysTo(main.date) / 7)} weeks` : 'Add a race or match'}</span></a>
           {all.length > 0 && <a href="#trends"><b>Trends</b><span>Goals, months and fitness</span></a>}
           <a href="#timer-warm-mobility"><b>Mobility</b><span>10 minutes for hips, back and shoulders</span></a>
           <a href="#zones"><b>Training zones</b><span>Zone 2, zone 3 and VO2 max</span></a>

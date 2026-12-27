@@ -16,9 +16,10 @@ import { ShotScreen } from './screens/Shot';
 import { planById } from './data/running';
 import { Equipment, Profiles, Welcome } from './screens/Setup';
 import { EditPlan, Strength, Workout } from './screens/Strength';
-import { Matches, Routine, Tests, WarmUp, Zones } from './screens/Sport';
+import { Routine, Tests, WarmUp, Zones } from './screens/Sport';
 import { ROUTINES, WARMUPS } from './data/sports';
 import type { Sport } from './logic/types';
+import { Calendar } from './screens/Calendar';
 import { CourtEdit, RideEdit, SessionEdit } from './screens/Edit';
 import { Review } from './screens/Review';
 import { Trends } from './screens/Trends';
@@ -51,6 +52,7 @@ function Screen({ r }: { r: string }) {
   if (r.startsWith('timer-warm-') && r.slice(11) in ROUTINES) return <Routine key={r} id={r.slice(11)} />;
   if (r.startsWith('lifted-')) return <SessionEdit key={r} id={r.slice(7)} />;
   if (r.startsWith('ridden-')) return <RideEdit key={r} id={r.slice(7)} />;
+  if (/^matches-\d{4}-\d\d-\d\d$/.test(r)) return <Calendar key={r} day={r.slice(8)} />;
   if (r.startsWith('played-')) return <CourtEdit key={r} id={r.slice(7)} />;
   if (r === 'timer-free') return <FreeRun key={r} />;
   if (r.startsWith('route-')) return <RouteDetail key={r} id={r.slice(6)} />;
@@ -79,7 +81,7 @@ function Screen({ r }: { r: string }) {
     case 'trends': return <Trends />;
     case 'own-exercise': return <OwnExerciseForm />;
     case 'goals': return <Goals />;
-    case 'matches': return <Matches />;
+    case 'matches': return <Calendar />;
     case 'tests': return <Tests />;
     case 'zones': return <Zones />;
     case 'body': return <Body />;

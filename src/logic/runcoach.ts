@@ -53,7 +53,7 @@ export const isFresh = (at: string, now = new Date()) => now.getTime() - Date.pa
 const CLOSE = 0.97;
 const YEAR = 365;
 const dayOf = (at: string) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const raced = (state: State, r: Run) => state.matches.some((m) => m.profileId === r.profileId && m.sport === 'running' && m.date === dayOf(r.at));
+const raced = (state: State, r: Run) => state.matches.some((m) => m.profileId === r.profileId && !m.repeat && m.sport === 'running' && m.date === dayOf(r.at));
 /** A run whose time shows what the person can do: an event, or a run of their own that felt very hard. Repeats have rests in them. */
 const allOut = (state: State, r: Run) => raced(state, r) || ((r.effort ?? 0) >= 7 && !r.workoutId && !r.planSession);
 /** A run that was easy, or a session with rests, so its time says little about form. Unrated runs get the benefit of the doubt. */

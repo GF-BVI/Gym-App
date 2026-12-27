@@ -411,9 +411,9 @@ describe('match planning', () => {
     expect(suggest({ ...base(), matches: [match('2026-01-14')] }, 'p', now)?.title).toBe('Tennis today');
   });
   it('knows the usual playing days', () =>
-    expect(coming({ ...base(), profiles: [{ ...person, playDays: [5] }] }, 'p', now).map((m) => m.in)).toEqual([2]));
+    expect(coming({ ...base(), matches: [{ ...match('2026-01-02'), repeat: {} }] }, 'p', now).map((m) => m.in)).toEqual([2]));
   it('still fits strength in, lighter, for someone who plays most days', () => {
-    const s = { ...base(), profiles: [{ ...person, playDays: [1, 2, 4, 6] }] };
+    const s = { ...base(), matches: ['2026-01-12', '2026-01-13', '2026-01-15', '2026-01-17'].map((d) => ({ ...match(d), repeat: {} })) };
     expect(dayPlan(s, 'p', now)).toMatchObject({ matchIn: 1, lift: true, ease: 'You play tomorrow.' });
   });
   it('eases the last week before a main event', () => {

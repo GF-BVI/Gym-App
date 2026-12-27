@@ -8,6 +8,7 @@ import { TESTS } from '../data/tests';
 import { ZONES, type ZoneId } from '../data/zones';
 import { bodyNow, currentFor, FOCUS, GOAL_KINDS, MEASURES, showGoal } from './goals';
 import { isRace } from './events';
+import { dayStart } from './dates';
 import { dateKey, daysAgo, dayPlan, daysTo, localDay, sportsOf } from './planner';
 import { currentFtp } from './power';
 import { comingBack, raceKind, raceRide, raceRun, raceWeek, type RaceWeek } from './season';
@@ -309,8 +310,10 @@ export function summary(state: State, profileId: string, now = new Date()): stri
     const now = currentFor(state, profileId, g.kind, g);
     lines.push(`Goal: ${GOAL_KINDS[g.kind].name}, target ${showGoal(g.kind, g.target)}${now ? `, now ${showGoal(g.kind, now)}` : ''}`);
   }
-  for (const m of state.matches.filter((x) => x.profileId === profileId && daysTo(x.date, now) >= 0).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6))
-    lines.push(`Event: ${[m.sport, ...(m.km ? [`${tidy(m.km)} km`] : []), m.date, ...(m.big ? ['main event'] : [])].join(', ')}`);
+  for (const m of state.matches.filter((x) => x.profileId === profileId && !x.repeat && daysTo(x.date, now) >= 0).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6))
+    lines.push(`Event: ${[m.sport, ...(m.km ? [`${tidy(m.km)} km`] : []), m.date, ...(m.target ? [`target ${Math.round(m.target / 60)} min`] : []), ...(m.big ? ['main event'] : [])].join(', ')}`);
+  for (const m of state.matches.filter((x) => x.profileId === profileId && x.repeat && !(x.repeat.until && daysTo(x.repeat.until, now) < 0)))
+    lines.push(`Every week: ${m.sport} on ${dayStart(m.date).toLocaleDateString('en', { weekday: 'long' })}`);
   const sessions = state.sessions.filter((s) => s.profileId === profileId && s.at >= from);
   lines.push(`Strength sessions: ${sessions.length}`);
   for (const id of new Set(sessions.flatMap((s) => s.items.map((i) => i.exerciseId)))) {
