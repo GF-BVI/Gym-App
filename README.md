@@ -2,8 +2,8 @@
 
 An installable web app for strength, running and cycling training. Built for Android, in kg, for two people.
 
-- **Strength:** builds a program from your goal and equipment, logs sets, and adjusts weights and reps from what you log.
-- **Library:** 88 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues.
+- **Strength:** builds a program from your goal and equipment, logs sets, and adjusts weights and reps from what you log. Suggests warm-up sets, and starts lighter after three weeks or more without strength work.
+- **Library:** 88 exercises in three categories (bodyweight, dumbbells and barbells, home gym machines) with animated figures and cues, plus exercises of your own.
 - **Running:** three kinds of runs (long runs, sprints and hills, laps and field), guided plans to a first 5 km and 10 km, and distance, pace, map and elevation from the phone's GPS while the app is open.
 - **My hills:** saved slopes with length, climb and gradient, for timed hill sprints of 30 to 400 m.
 - **Field runs:** rugby field lines and figure eights, and eight cone drills on tennis or padel court sizes, each with a drawing.
@@ -12,8 +12,9 @@ An installable web app for strength, running and cycling training. Built for And
 - **From my watch:** reads Samsung Health screenshots and GPX files on the phone. Shows up in Android's share menu.
 - **Cycling:** power test, watt targets, zones, and resistance levels learned from your own bike.
 - **Sport sessions:** golf, tennis and padel share one weekly strength program, with warm-ups and a match log (heart rate, steps, walk, cart or indoor).
-- **Season planner:** matches, races and rides. Hard sessions stay away from them, and a run or ride event gets phases, a rough finish time and a taper with sessions about half as long.
+- **Season planner:** matches, races and rides. Hard sessions stay away from them, and a run or ride event gets phases, a rough finish time and a taper with sessions about half as long. A main run or ride event also gets a growing long session, at most one harder session a week, and a lighter week every fourth week.
 - **Weekly review:** what improved, what is stuck, active minutes and what to change, with a warning when training load jumps.
+- **Trends:** goal dates with a forecast, this month against last month, and pace or watts against heart rate.
 - **Sets per muscle:** counts weekly sets for ten muscle groups, planned and done. With "Build muscle" as a focus, programs aim for around 10 each, within a limit per session.
 - **Rest timer:** rest between sets follows the goal and experience, based on published reviews, with sound and a time of your own for each exercise.
 - **Zones and fitness sessions:** zone 2, zone 3 and VO2 max work, hill repeats and track laps.
@@ -28,7 +29,7 @@ All training data stays in the browser on the phone. There is no server or accou
 
 Online services are used only after the person agrees: OpenStreetMap for street maps, FOSSGIS routing for paths, and Terrain Tiles on Amazon for heights.
 
-The backup file in Profiles holds everything, photos included, and the app reminds you after 30 days. Damaged records are left out when the app starts, and the original text is kept on the phone.
+The backup button in Profiles hands a file to the phone's share menu, for example to Google Drive. Photos are left out unless ticked. "Save backup file" keeps everything, photos included, and the app reminds you after 30 days. Damaged records are left out when the app starts, and the original text is kept on the phone.
 
 ## Develop
 

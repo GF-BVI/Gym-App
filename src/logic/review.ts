@@ -128,7 +128,8 @@ export function weekReview(state: State, profileId: string, week: Date, now = ne
   }
   const volume = doneVolume(done);
   // After missed days the advice above comes first.
-  if (over && growing(p) && strength >= p.days) {
+  // A lighter week has fewer sets on purpose.
+  if (over && growing(p) && strength >= p.days && !done.some((x) => x.ease)) {
     const low = belowTarget(volume, p.level);
     if (low.length) next.push(`Below your weekly sets for building muscle: ${low.map((m) => `${GROUP_NAMES[m].toLowerCase()} ${tidy(volume[m])} of ${setTarget(m, p.level)}`).join(', ')}. Check the sets per muscle under Strength.`);
   }

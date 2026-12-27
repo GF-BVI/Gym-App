@@ -4,6 +4,7 @@ import { settleAll } from './timers';
 import { uid } from './trainer';
 import { emptyWeights } from './weights';
 import { EQUIPMENT, KNOWN_GYMS, type EquipId } from '../data/equipment';
+import { setOwn } from '../data/exercises';
 import type { Focus, Measurement, OwnedEquipment, Profile, State } from './types';
 
 const KEY = 'gym-app-v1';
@@ -12,13 +13,14 @@ export const emptyState = (): State => ({
   version: 1, profiles: [], activeId: '', settings: { gps: true, restSound: true, map: false, paths: false, heights: false, field: { length: 100, width: 70 } },
   equipment: [{ id: 'bike', name: 'Reebok GSB One spinning bike', unlocks: ['spinbike'] },
     { id: 'homegym', name: KNOWN_GYMS[0].name, unlocks: KNOWN_GYMS[0].unlocks, stackKg: KNOWN_GYMS[0].stackKg }],
+  ownExercises: [],
   weights: emptyWeights(),
   measurements: [], goals: [], courts: [], checks: [], tests: [], matches: [],
   jumps: { barbell: 2.5, dumbbell: 2, kettlebell: 4, machine: 5 },
   programs: {}, drafts: {}, sessions: [], oneRms: [], runPlans: {}, runs: [], routes: [], hills: [], rides: [], ftps: [], levels: [],
 });
 
-const LISTS = ['profiles', 'equipment', 'measurements', 'goals', 'courts', 'checks', 'tests', 'matches', 'sessions', 'oneRms', 'runs', 'routes', 'hills', 'rides', 'ftps', 'levels'] as const;
+const LISTS = ['profiles', 'equipment', 'ownExercises', 'measurements', 'goals', 'courts', 'checks', 'tests', 'matches', 'sessions', 'oneRms', 'runs', 'routes', 'hills', 'rides', 'ftps', 'levels'] as const;
 const MAPS = ['programs', 'drafts', 'runPlans', 'jumps'] as const;
 
 /** Data saved by the first preview, before typed equipment, goals and measurements. */
@@ -105,10 +107,12 @@ function load(): State {
 }
 
 let state = load();
+setOwn(state.ownExercises);
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 export function setState(next: State) {
+  if (next.ownExercises !== state.ownExercises) setOwn(next.ownExercises);
   state = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
@@ -149,7 +153,7 @@ if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => {
     if (e.key !== KEY || !e.newValue) return;
     const parsed = parseState(e.newValue);
-    if (parsed) { state = parsed; emit(); }
+    if (parsed) { state = parsed; setOwn(state.ownExercises); emit(); }
   });
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };

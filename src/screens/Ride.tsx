@@ -38,10 +38,11 @@ export function RideScreen() {
       <Band tone="ride" title={ftp ? `${ftp.watts} watts` : 'Find your watts'}>
         {ftp
           ? <p>Your FTP, set {fmtDate(ftp.at)}{weight ? `. That's ${(ftp.watts / weight).toFixed(2)} watts per kg` : ''}. Next up: {next.name.toLowerCase()}.</p>
-          : <p>{next.id === FTP_TEST.id ? 'Start with the power test.' : 'An easy ride suits you today. Take the power test when you feel fresh.'} It sets the watt targets for every ride on your Reebok GSB One.</p>}
+          : <p>{next.id === FTP_TEST.id ? 'Start with the power test.' : me.noWatts ? 'Ride by effort.' : 'An easy ride suits you today. Take the power test when you feel fresh.'} {me.noWatts ? 'The rides tell you how hard each part should feel.' : <>It sets the watt targets for every ride on your Reebok GSB One.</>}</p>}
         <a className="button light" href={`#timer-ride-${next.id}`}>Start {next.name.toLowerCase()}</a>
       </Band>
       <main>
+        {!ftp && <p><button className="link left" aria-pressed={!!me.noWatts} onClick={() => update((x) => ({ profiles: x.profiles.map((p) => (p.id === me.id ? { ...p, noWatts: !p.noWatts } : p)) }))}>{me.noWatts ? 'My bike does show watts' : "My bike doesn't show watts"}</button></p>}
         {old && <p className="note">Your power test is more than eight weeks old, so these targets may be off. Take the 20-minute test again when you feel fresh.</p>}
         <section>
           <h2>Workouts</h2>
@@ -90,7 +91,7 @@ export function RideScreen() {
             <button disabled={!level || !rpm || !watts}>Add reading</button>
           </form>
         </section>
-        {rides.length > 0 && <section><h2>Recent rides</h2>{rides.slice(0, 5).map((r) => <p className="row" key={r.id}><span>{workoutById(r.workoutId)?.name ?? 'Ride'}{r.avgWatts ? <b> {r.avgWatts} W</b> : ''} <small>{fmtTime(r.secs)}</small></span><small>{fmtDate(r.at)}</small></p>)}</section>}
+        {rides.length > 0 && <section><h2>Recent rides</h2>{rides.slice(0, 5).map((r) => <p className="row" key={r.id}><span>{workoutById(r.workoutId)?.name ?? 'Ride'}{r.avgWatts ? <b> {r.avgWatts} W</b> : ''} <small>{fmtTime(r.secs)}</small></span><small>{fmtDate(r.at)} <a href={`#ridden-${r.id}`}>Change</a></small></p>)}</section>}
       </main>
     </>
   );
@@ -101,7 +102,7 @@ export function RideTimer({ id }: { id: string }) {
   const me = useProfile();
   const w = workoutById(id);
   const ftp = currentFtp(s, me.id);
-  const t = useTaper(`${me.id}-ride-${id}`, w?.steps ?? []);
+  const t = useTaper(`${me.id}-ride-${id}`, w?.steps ?? [], id.startsWith('long-'));
   const timer = t.id;
   const [kept] = useState(() => endOf(timer));
   const [secs, setSecs] = useState<number | null>(kept?.secs ?? null);

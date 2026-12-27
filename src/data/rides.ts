@@ -46,4 +46,12 @@ export const WORKOUTS: Workout[] = [
   { id: 'sprints', name: 'Sprint power', purpose: 'Trains your peak watts with full recovery.', steps: [...warm, ...reps(8, 'Sprint', 20, 1.6, 100), cool] },
 ];
 
-export const workoutById = (id: string) => [FTP_TEST, ...WORKOUTS].find((w) => w.id === id);
+/** A steady ride of any length, for the way to an event. Its minutes are in the id. */
+const longRide = (mins: number): Workout => ({
+  id: `long-${mins}`, name: `Long ride, ${mins} min`, zone: 'z2', purpose: 'Time in the saddle, the most important ride of the week for your event.',
+  steps: [warm[0], { label: 'Zone 2, steady', secs: Math.max(10, mins - 10) * M, kind: 'work', ftp: 0.68 }, cool],
+});
+export const workoutById = (id: string) => {
+  const long = /^long-(\d+)$/.exec(id);
+  return long ? longRide(Number(long[1])) : [FTP_TEST, ...WORKOUTS].find((w) => w.id === id);
+};

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { SOURCES } from '../data/benchmarks';
-import { GOLF_MODES, PAINS, SPORT_WHY, STATS, WARMUPS } from '../data/sports';
+import { GOLF_MODES, PAINS, ROUTINES, SPORT_WHY, STATS, WARMUPS } from '../data/sports';
 import { TEST_KINDS, TESTS } from '../data/tests';
 import { ZONE_IDS, ZONES } from '../data/zones';
-import { fitFor, weeklyLoad, zoneMinutes } from '../logic/coach';
+import { fitFor, weeklyLoad, zoneMinutes, raceWay } from '../logic/coach';
+import { longWeeks } from '../logic/season';
 import { FOCUS } from '../logic/goals';
 import { heartRange, maxHeart } from '../logic/heart';
 import { coming, dateKey, daysTo, poorCheck, sportsOf, testDueIn, todaysCheck } from '../logic/planner';
@@ -181,6 +182,7 @@ export function Matches() {
           <h2>How your trainer uses this</h2>
           <ul>
             <li>Before a main run or ride event, runs and rides get about half as long: for one week, or two when you run more than 10 km or ride more than 60 km. They keep their usual speed until the last two days, which are easy and without strength work. Strength loses one set per exercise. A review of studies with competitive athletes found that two weeks with 41 to 60% less training worked best. The one-week version is our own rule for short events. <Cite s={SOURCES.taper} /></li>
+            <li>On the way to a main run or ride event, each week gets one long session, at most one harder one, and easy ones around them. Every fourth week is lighter.</li>
             <li>Three easy days after a main run or ride event.</li>
             <li>No strength work or hard cardio the day before a match, so your last hard session is at least two days earlier.</li>
             <li>An easier day after a hard match.</li>
@@ -205,16 +207,42 @@ function RaceCard({ m, title }: { m: MatchDay; title: string }) {
   const now = list[0];
   const on = (daysBefore: number) => fmtDate(new Date(new Date(`${m.date}T12:00`).getTime() - daysBefore * 86400000).toISOString());
   const fit = m.sport === 'running' ? planFit(s, me.id, left) : null;
+  const run = m.sport === 'running';
+  const way = left > 0 && !fit ? raceWay(s, me.id) : null;
+  const week = way?.w.race.id === m.id ? way.w : null;
+  const ahead = week ? longWeeks(s, me.id, m) : [];
+  const size = (n: number) => (run ? `${tidy(n)} km` : `${n} min`);
+  const longest = Math.max(0, ...ahead.map((x) => x.size));
+  const short = run ? !!m.km && m.km > 10 && longest < m.km * 0.6 : !!m.km && longest < (m.km / 25) * 60 * 0.5;
   const time = m.sport === 'running' ? forecast(s, me.id, m.km) : null;
   return (
     <section className="note">
       <h2>{title} {when(left)}</h2>
       {left > 0 && <p><b>Now: {PHASES[now.id].name}.</b> {PHASES[now.id].text}</p>}
       {left > 0 && <table><thead><tr><th>Phase</th><th>From</th><th>Until</th></tr></thead><tbody>{list.map((p, i) => <tr key={p.id} aria-current={i === 0 ? 'step' : undefined}><td>{PHASES[p.id].name}</td><td>{i === 0 ? 'Now' : on(p.from)}</td><td>{on(p.to)}</td></tr>)}</tbody></table>}
-      {time && <p className="gap">On today's form: about <b>{fmtTime(time.secs)}</b> for {tidy(m.km!)} km, estimated from {time.from === 'test' ? 'your 12-minute test' : 'your best 5 km'}. Source: <Cite s={SOURCES.raceTimes} /></p>}
+      {time && <p className="gap">{time.old ? 'From an older result, so only a rough guide' : "On today's form"}: about <b>{fmtTime(time.secs)}</b> for {tidy(m.km!)} km, estimated from {time.from === 'test' ? 'your 12-minute test' : time.old ? 'your last 5 km' : 'your best 5 km of the last three months'}. Source: <Cite s={SOURCES.raceTimes} /></p>}
       {m.sport === 'running' && left > 0 && (fit
         ? <p className="gap">{fit.name} has {fit.left} run{fit.left === 1 ? '' : 's'} left. {fit.aWeek > 4 ? `That would take ${fit.aWeek} runs a week, which is too many. Don't rush it: pick the long runs, or a shorter plan.` : `${fit.aWeek} run${fit.aWeek === 1 ? '' : 's'} a week gets you there in time.`}</p>
-        : <p className="gap"><a href="#run">Choose a running plan</a> to fill these weeks.</p>)}
+        : null)}
+      {week && (
+        <>
+          <h3>This week{week.light ? ', a lighter one' : ''}</h3>
+          <ul>
+            {week.long !== null && <li>{run ? 'Long run' : 'Long ride'}: <b>{size(week.long)}</b>{week.longDone ? ', done' : ', at the weekend or as your last session'}</li>}
+            <li>Harder sessions: {week.hard ? `${week.hard}${week.hardDone >= week.hard ? ', done' : ''}` : 'none'}</li>
+            <li>{run ? 'All other runs' : 'All other rides'} easy</li>
+          </ul>
+          {short && week.phase !== 'taper' && <p><b>Your long {run ? 'run' : 'ride'} gets to about {size(longest)} in the time left, which is short for {tidy(m.km!)} km.</b> Plan walk breaks or an easier pace on the day, or choose a shorter or later event.</p>}
+          {ahead.length > 1 && week.phase !== 'taper' && (
+            <details>
+              <summary>The long {run ? 'runs' : 'rides'} ahead</summary>
+              <table><thead><tr><th>Week of</th><th>Long {run ? 'run' : 'ride'}</th></tr></thead><tbody>{ahead.map((x) => <tr key={x.monday.getTime()}><td>{fmtDate(x.monday.toISOString())}</td><td>{size(x.size)}{x.light ? ', lighter week' : ''}</td></tr>)}</tbody></table>
+              <p className="small">Worked out again every week from what you really do. {run ? 'Each is at most 10% longer than your longest run of the 30 days before' : 'Each is at most 15% longer than your longest ride of the 30 days before'}, and none is planned over three hours. The peak lengths and every fourth week lighter are our own rules.{run && <> A study of recreational runners linked bigger jumps to more injuries. Source: <Cite s={SOURCES.longRun} /></>}</p>
+            </details>
+          )}
+          {run && <p>Your trainer suggests these sessions on Today. <a href="#run">Choose a running plan</a> if you want a fixed one instead.</p>}
+        </>
+      )}
       <p className="small">The dates of the phases are our own rule.</p>
     </section>
   );
@@ -223,6 +251,14 @@ function RaceCard({ m, title }: { m: MatchDay; title: string }) {
 export function WarmUp({ sport }: { sport: Sport }) {
   const me = useProfile();
   return <Player tone="strength" id={`${me.id}-warm-${sport}`} steps={WARMUPS[sport]} exit="#matches" endNote="You're warm. Go and play, or start your session." endLabel="Done" onDone={() => { settle(`${me.id}-warm-${sport}`); location.hash = '#today'; }} />;
+}
+
+/** A guided warm-up or mobility routine. It isn't logged as training. */
+export function Routine({ id }: { id: string }) {
+  const me = useProfile();
+  const timer = `${me.id}-warm-${id}`;
+  const to = id === 'lift' ? '#strength' : '#today';
+  return <Player tone="strength" id={timer} steps={ROUTINES[id].steps} exit={to} intro={<p className="target"><small>{ROUTINES[id].text} Move gently, and never into pain.</small></p>} endNote={id === 'lift' ? "You're warm. Start with the lighter sets." : 'Done. Do this two or three times a week.'} endLabel="Done" onDone={() => { settle(timer); location.hash = to; }} />;
 }
 
 /** Why a sport session looks the way it does, with its sources. */

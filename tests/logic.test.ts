@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ANIMATIONS, type Anim } from '../src/data/animations';
 import { canDo, EXERCISES, exerciseById } from '../src/data/exercises';
 import { bmi, bmiClass, compare, navyBodyFat, waistClass } from '../src/data/benchmarks';
@@ -18,6 +18,10 @@ import { bestSet, estimate1Rm, maxHistory, sessionVolume } from '../src/logic/st
 import { buildProgram, nextDay, nextTarget, ownedSet, sportSlots, startSession, styleOf } from '../src/logic/trainer';
 import { barLoads, ownLoads } from '../src/logic/weights';
 import type { PersonGoal, Profile, SetLog, State } from '../src/logic/types';
+
+// The fixtures are from January 2026. Without this they would count as a long break from training.
+beforeAll(() => { vi.useFakeTimers({ now: new Date(2026, 0, 5, 12), toFake: ['Date'] }); });
+afterAll(() => { vi.useRealTimers(); });
 
 const profile: Profile = { id: 'p', name: 'Test', focus: ['muscle'], level: 2, days: 3 };
 const item = { exerciseId: 'db-bench', sets: 3, min: 8, max: 12 };
@@ -507,7 +511,7 @@ describe('training load and zones', () => {
     expect(zoneMinutes(s, 'p', now)).toEqual({ z2: 40, z3: 0, vo2: 0 });
   });
   it('asks for a new power test after eight weeks', () => {
-    const ftp = (d: number): State => ({ ...base(), ftps: [{ id: 'f', profileId: 'p', at: new Date(2026, 0, 14 - d).toISOString(), watts: 200 }] });
+    const ftp = (d: number): State => ({ ...base(), profiles: [{ ...person, focus: ['cycling'] }], ftps: [{ id: 'f', profileId: 'p', at: new Date(2026, 0, 14 - d).toISOString(), watts: 200 }] });
     expect(nextRide(ftp(60), 'p', now).id).toBe('ftp-test');
     expect(nextRide(ftp(20), 'p', now).id).toBe('endurance');
   });

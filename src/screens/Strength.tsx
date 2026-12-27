@@ -14,6 +14,7 @@ import { Still } from '../ui/Figure';
 import { Band as Header, ConfirmButton, EffortField, NumField } from '../ui/kit';
 import { MuscleTable, MuscleWhy } from '../ui/MuscleSets';
 import { belowTarget, GROUP_NAMES, growing, plannedVolume, setsIn } from '../logic/volume';
+import { needsWarmUp, warmUpSets } from '../logic/warmup';
 import { restFor } from '../logic/rest';
 import { useAwake } from '../ui/Player';
 import { RestSelect, startRest, stopRest, undoRest, useRest } from '../ui/Rest';
@@ -76,6 +77,7 @@ export function Strength() {
           <section key={d.id}>
             <h2 className="row"><span>{d.name}</span>{!draft && d.id !== next?.id && d.items.length > 0 && <button className="link" onClick={() => begin(d.id)}>Do this one</button>}</h2>
             {d.sports?.length && <p><a href={`#timer-warm-${d.sports[0]}`}>Warm up first</a></p>}
+            {!d.sports?.length && !d.sport && d.id === (draft?.dayId ?? next?.id) && <p><a href="#timer-warm-lift">Warm up first</a></p>}
             {d.sport && <p><a href={`#timer-warm-${d.sport}`}>Warm up for {d.sport} first</a></p>}
             <div className="exercises">
               {d.items.map((i) => {
@@ -255,6 +257,15 @@ function Plates({ e, kg }: { e: Exercise; kg: number }) {
   return <p className="small">For {tidy(kg)} kg: {tidy(load.bar)} kg {e.load === 'dumbbell' ? 'empty dumbbell' : 'bar'}{load.side.length ? `, with ${load.side.join(' + ')} kg on each side` : ' on its own'}.</p>;
 }
 
+/** Lighter sets to do first. They are not logged, so they never count as work. */
+function WarmSets({ e, item }: { e: Exercise; item: ExerciseLog }) {
+  const s = useStore();
+  if (item.log.some((l) => l.done)) return null;
+  const sets = warmUpSets(s, e, item.log[0]?.kg ?? 0, item.min);
+  if (!sets.length) return null;
+  return <p className="small"><b>Warm-up sets first:</b> {new Intl.ListFormat('en').format(sets.map((x) => `${x.reps} x ${tidy(x.kg)} kg`))}. Don't log these.</p>;
+}
+
 export function Workout() {
   const s = useStore();
   const me = useProfile();
@@ -310,6 +321,7 @@ export function Workout() {
     setAdding(false);
   };
 
+  const warm = needsWarmUp(draft.items);
   if (adding) return <><Header tone="strength" title="Add an exercise"><button className="light" onClick={() => setAdding(false)}>Back to workout</button></Header><main><ExerciseList onPick={add} /></main></>;
   return (
     <>
@@ -326,6 +338,7 @@ export function Workout() {
               <a className="lift-head" href={`#exercise-${e.id}`}><Still id={e.anim} t={0.8} /><span><b>{e.name}</b><small>How to do it</small></span></a>
               {i.advice && <p className="advice">{i.advice}</p>}
               {usesBand(e) && !bands.length && <p className="small"><a href="#equipment">Add your bands by colour</a>, and your trainer will tell you which one to use.</p>}
+              {warm.has(e.id) && <WarmSets e={e} item={i} />}
               <Plates e={e} kg={(i.log.find((l) => !l.done) ?? i.log.at(-1))?.kg ?? 0} />
               <div className={`sets${weighted ? '' : ' nokg'}`}>
                 <div className="sets-head" aria-hidden="true"><span>Set</span>{weighted && <span>{bands.length ? 'Band' : e.load === 'body' ? '+ kg' : 'kg'}</span>}<span>{e.load === 'time' ? 'Seconds' : 'Reps'}</span><span>Effort</span><span>Done</span></div>

@@ -46,6 +46,19 @@ export function startLong(state: State, profileId: string, metres: number, now =
   return Math.max(2, Math.floor(Math.max(longest, metres / 1000) * 10) / 10);
 }
 
+/** Results older than this no longer say what someone can do now. Our own rule. */
+export const FRESH_DAYS = 90;
+export const isFresh = (at: string, now = new Date()) => now.getTime() - Date.parse(at) <= FRESH_DAYS * 86400000;
+/** Best recent 5 km, from any run of that length or longer. Without a recent one, the best around the last such run, marked as old. */
+export function recentFive(state: State, profileId: string, now = new Date()): { secs: number; at: string; old: boolean } | null {
+  const runs = state.runs.filter((r) => r.profileId === profileId && r.km && r.km >= 5 && new Date(r.at) <= now);
+  if (!runs.length) return null;
+  const last = runs.reduce((a, b) => (a.at > b.at ? a : b));
+  const old = !isFresh(last.at, now);
+  const best = runs.filter((r) => isFresh(r.at, old ? new Date(last.at) : now)).reduce((a, b) => (a.secs / a.km! <= b.secs / b.km! ? a : b));
+  return { secs: (best.secs / best.km!) * 5, at: best.at, old };
+}
+
 const M = 60;
 const half = (km: number) => Math.max(2, Math.round(km * 2) / 2);
 const kmWords = (km: number) => `${Math.round(km * 10) / 10} km`;

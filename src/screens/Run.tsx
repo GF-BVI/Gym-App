@@ -3,7 +3,7 @@ import { SOURCES } from '../data/benchmarks';
 import type { FitSession } from '../data/fitness';
 import { planById, planFor, RUN_PLANS, totalSecs, type RunSession, type Step } from '../data/running';
 import { ZONES } from '../data/zones';
-import { fitFor, longPaceFor, nextFit, nextRun, weekStart } from '../logic/coach';
+import { fitById, fitFor, longPaceFor, nextFit, nextRun, weekStart } from '../logic/coach';
 import { currentFor } from '../logic/goals';
 import { heartRange } from '../logic/heart';
 import { dateKey, dayPlan, sportsOf } from '../logic/planner';
@@ -305,9 +305,9 @@ export function FitTimer({ id }: { id: string }) {
   const s = useStore();
   const me = useProfile();
   // Fixed at the start, so that lap times don't change halfway.
-  const [fit] = useState(() => fitFor(s, me.id).find((f) => f.id === id));
+  const [fit] = useState(() => fitById(s, me.id, id));
   const [longRange] = useState(() => longPaceFor(s, me.id).pace);
-  const t = useTaper(`${me.id}-fit-${id}`, !fit ? [] : fit.type === 'long' ? longSteps(fit.steps, longRange) : fit.steps);
+  const t = useTaper(`${me.id}-fit-${id}`, !fit ? [] : fit.type === 'long' ? longSteps(fit.steps, longRange) : fit.steps, id.startsWith('long-'));
   const [end, setEnd] = useEnd(t.id);
   if (!fit) return <RunScreen />;
   const range = fit.zone && heartRange(me, fit.zone);

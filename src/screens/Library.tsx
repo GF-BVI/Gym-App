@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { SOURCES } from '../data/benchmarks';
 import { Cite } from '../ui/Scale';
 import { equipmentName, type EquipId } from '../data/equipment';
-import { canDo, CATEGORY_NAMES, exerciseById, EXERCISES, type Category, type Exercise } from '../data/exercises';
+import { allExercises, canDo, CATEGORY_NAMES, exerciseById, isOwn, OWN_MUSCLES, type Category, type Exercise } from '../data/exercises';
 import { update, useProfile, useStore } from '../logic/store';
 import { loadWords, bestSet, maxHistory, tidy, workingMax } from '../logic/strength';
 import { defaultItem, ownedSet, uid } from '../logic/trainer';
 import { Figure, Still } from '../ui/Figure';
-import { Band, Choice, ConfirmButton, fmtDate, NumField } from '../ui/kit';
+import type { OwnExercise } from '../logic/types';
+import { Band, Choice, ConfirmButton, fmtDate, MultiChoice, NumField } from '../ui/kit';
 
 const needsText = (e: Exercise) => (e.needs.length ? e.needs.map((g) => g.map((id) => equipmentName(id).toLowerCase()).join(' or ')).join(', plus ') : 'no equipment');
 
@@ -19,15 +20,15 @@ export function ExerciseList({ onPick }: { onPick?: (e: Exercise) => void }) {
   const [cat, setCat] = useState<Category | 'all'>('all');
   const [muscle, setMuscle] = useState('');
   const [mine, setMine] = useState(s.equipment.length > 0);
-  const muscles = [...new Set(EXERCISES.flatMap((e) => e.muscles))].sort();
+  const muscles = [...new Set(allExercises().flatMap((e) => e.muscles))].sort();
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = EXERCISES.filter((e) =>
+  const hits = allExercises().filter((e) =>
     (cat === 'all' || e.category === cat) && (!muscle || e.muscles.includes(muscle)) && (!mine || canDo(e, owned)) &&
     words.every((w) => `${e.name} ${e.muscles.join(' ')} ${e.needs.flat().map(equipmentName).join(' ')}`.toLowerCase().includes(w)));
   // Machines are listed by the machine itself.
   const groups = new Map<string, Exercise[]>();
   for (const e of hits) {
-    const key = e.category === 'machine' ? equipmentName(e.needs[0].find((id) => owned.has(id)) ?? (e.needs[0][0] as EquipId)) : CATEGORY_NAMES[e.category];
+    const key = isOwn(e.id) ? 'My own exercises' : e.category === 'machine' ? equipmentName(e.needs[0].find((id) => owned.has(id)) ?? (e.needs[0][0] as EquipId)) : CATEGORY_NAMES[e.category];
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
   const body = (e: Exercise) => <><Still id={e.anim} t={0.8} /><span><b>{e.name}</b><small>{e.muscles.join(', ')}</small></span></>;
@@ -52,8 +53,45 @@ export function ExerciseList({ onPick }: { onPick?: (e: Exercise) => void }) {
   );
 }
 
+const LOAD_WORDS: [OwnExercise['load'], string][] = [['machine', 'Machine or cable'], ['dumbbell', 'Dumbbells'], ['barbell', 'Barbell'], ['kettlebell', 'Kettlebell'], ['body', 'Bodyweight'], ['time', 'Timed hold']];
+const MAIN = Object.keys(OWN_MUSCLES);
+
+export function OwnExerciseForm() {
+  const s = useStore();
+  const [name, setName] = useState('');
+  const [main, setMain] = useState(MAIN[0]);
+  const [helpers, setHelpers] = useState<string[]>([]);
+  const [load, setLoad] = useState<OwnExercise['load']>('machine');
+  const [how, setHow] = useState('');
+  const clean = name.trim();
+  const taken = allExercises().some((e) => e.name.toLowerCase() === clean.toLowerCase());
+  return (
+    <>
+      <Band tone="strength" title="Add your own exercise" back="#library"><p>It works like any other: in your program, records, charts and sets per muscle.</p></Band>
+      <main>
+        <form className="stack" onSubmit={(ev) => {
+          ev.preventDefault();
+          if (!clean || taken) return;
+          const id = `own-${uid()}`;
+          update((x) => ({ ownExercises: [...x.ownExercises, { id, name: clean, main, helpers: helpers.filter((h) => h !== main), load, ...(how.trim() ? { how: how.trim() } : {}) }] }));
+          location.hash = `#exercise-${id}`;
+        }}>
+          <label className="field"><span>Name</span><span className="input"><input value={name} maxLength={50} onChange={(e) => setName(e.target.value)} /></span></label>
+          {taken && <p className="note" role="status">There is already an exercise with this name.</p>}
+          <label className="field"><span>Main muscle</span><select value={main} onChange={(e) => setMain(e.target.value)}>{MAIN.map((m) => <option key={m}>{m}</option>)}</select></label>
+          <MultiChoice label="Muscles that help (optional)" values={helpers} options={MAIN.filter((m) => m !== main).map((m) => [m, m])} onChange={setHelpers} />
+          <Choice label="What do you use?" value={load} onChange={setLoad} options={LOAD_WORDS} />
+          <label className="field"><span>How to do it (optional)</span><textarea rows={3} maxLength={400} value={how} onChange={(e) => setHow(e.target.value)} /></label>
+          <button className="primary" disabled={!clean || taken}>Save exercise</button>
+        </form>
+        <p className="small gap">Your trainer never picks these by itself. Add them to a day from the exercise page or under Edit program.{s.profiles.length > 1 ? ' Everyone on this phone can use them.' : ''}</p>
+      </main>
+    </>
+  );
+}
+
 export function Library() {
-  return <><Band tone="strength" title="Exercise library" back="#strength" /><main><ExerciseList /></main></>;
+  return <><Band tone="strength" title="Exercise library" back="#strength" /><main><p><a className="button" href="#own-exercise">Add your own exercise</a></p><ExerciseList /></main></>;
 }
 
 export function ExerciseDetail({ id }: { id: string }) {
@@ -72,6 +110,7 @@ export function ExerciseDetail({ id }: { id: string }) {
     <>
       <Band tone="strength" title={e.name} back="#library"><p>{e.muscles.join(', ')}</p></Band>
       <main>
+        {isOwn(id) && <p className="small">Your own exercise. The figure shows a similar one for the same muscle.</p>}
         <Figure key={id} id={e.anim} name={e.name} body={e.load !== 'dumbbell'} />
         <div className="stills">
           <figure><Still id={e.anim} t={0} label={`${e.name}, start position`} /><figcaption>Start</figcaption></figure>
@@ -79,8 +118,8 @@ export function ExerciseDetail({ id }: { id: string }) {
         </div>
         {['db-fly', 'rear-fly'].includes(id) && <p className="small">The figure shows the arm path from the front. Follow the steps for your body position.</p>}
         <ol className="cues">{e.cues.map((c) => <li key={c}>{c}</li>)}</ol>
-        <p className="avoid"><b>Avoid:</b> {e.avoid}</p>
-        <p className="small">You need {needsText(e)}. {canDo(e, ownedSet(s)) ? '' : <a href="#equipment">You haven't listed this equipment.</a>}</p>
+        {e.avoid && <p className="avoid"><b>Avoid:</b> {e.avoid}</p>}
+        {!isOwn(id) && <p className="small">You need {needsText(e)}. {canDo(e, ownedSet(s)) ? '' : <a href="#equipment">You haven't listed this equipment.</a>}</p>}
         {program && (
           <section>
             <h2>Add to your program</h2>
@@ -91,6 +130,15 @@ export function ExerciseDetail({ id }: { id: string }) {
               })}
             </div>
           </section>
+        )}
+        {isOwn(id) && !s.ownExercises.find((o) => o.id === id)?.gone && (
+          <p><ConfirmButton className="link left" ask="Tap again to remove it everywhere" onConfirm={() => {
+            update((x) => ({
+              ownExercises: x.ownExercises.map((o) => (o.id === id ? { ...o, gone: true } : o)),
+              programs: Object.fromEntries(Object.entries(x.programs).map(([k, p]) => [k, { ...p, days: p.days.map((d) => ({ ...d, items: d.items.filter((i) => i.exerciseId !== id) })) }])),
+            }));
+            location.hash = '#library';
+          }}>Remove this exercise</ConfirmButton> <small>It leaves the library and all programs. Saved workouts keep it.</small></p>
         )}
         {best && <p>Best set: <b>{loadWords(best)}{best.reps}{e.load === 'time' ? ' seconds' : best.kg || best.band ? '' : ' reps'}</b> on {fmtDate(best.at)}</p>}
         {weighted && (

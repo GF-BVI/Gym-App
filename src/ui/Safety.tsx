@@ -1,5 +1,6 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
-import { download, fullBackup, readBackup, restorePhotoList, today, type Backup } from '../logic/backup';
+import { allPhotos } from '../logic/photos';
+import { backupName, canShareFiles, download, fullBackup, shareable, readBackup, restorePhotoList, today, type Backup } from '../logic/backup';
 import { dropProblemCopy, getState, lastBackup, noteBackup, problemCopy, rawData, restoreState, useStore } from '../logic/store';
 import { ConfirmButton } from './kit';
 
@@ -66,7 +67,7 @@ export function Restore() {
   return (
     <div className="stack">
       <p>This replaces everything on this phone, for all profiles.</p>
-      <label className="field"><span>Backup file</span><input type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files?.[0]; if (f) look(await f.text()); }} /></label>
+      <label className="field"><span>Backup file, from this phone or Google Drive</span><input type="file" accept="application/json,text/plain,.json,.txt" onChange={async (e) => { const f = e.target.files?.[0]; if (f) look(await f.text()); }} /></label>
       <label className="field"><span>Or paste it here</span><textarea rows={3} value={paste} onChange={(e) => { setPaste(e.target.value); look(e.target.value); }} /></label>
       {read && s && <>
         <p>In this backup: {new Intl.ListFormat('en').format(s.profiles.map((p) => p.name))}, {s.sessions.length} workouts, {s.runs.length} runs, {s.rides.length} rides{read.photos.length ? `, ${read.photos.length} photo${read.photos.length === 1 ? '' : 's'}` : ''}.</p>
@@ -86,6 +87,44 @@ function Protected() {
     : <p className="small">Storage is not protected, so this browser may clear your data when the phone runs low on space. Installing the app on your home screen usually helps. <button className="link" onClick={() => void navigator.storage.persist().then(setOn, () => {})}>Ask again</button></p>;
 }
 
+/** Hands the backup to the phone's share menu, where Google Drive asks for the account and the folder. */
+function DriveBackup({ onNote }: { onNote: (t: string) => void }) {
+  const [count, setCount] = useState(0);
+  const [photos, setPhotos] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState<File | null>(null);
+  useEffect(() => { allPhotos().then((l) => setCount(l.length), () => {}); }, []);
+  if (!canShareFiles()) return <p className="small">This browser can't hand files to Google Drive. Save the backup file below, then upload it to Drive yourself.</p>;
+  const send = async () => {
+    setBusy(true);
+    onNote('');
+    try {
+      const file = ready ?? await shareable(getState(), photos && count > 0);
+      if (!file) throw new Error('too big');
+      try {
+        await navigator.share({ files: [file], title: file.name });
+        noteBackup();
+        setReady(null);
+        onNote(`Handed over ${file.name}${photos && count ? ', with photos' : count ? ', without your photos' : ''}. Open Google Drive once to check that it arrived.`);
+      } catch (e) {
+        const name = e instanceof DOMException ? e.name : '';
+        // Browsers open the menu only shortly after a tap. A big file can take longer to prepare.
+        if (name === 'NotAllowedError' && !ready) { setReady(file); onNote('Your backup is ready. Tap the button once more to choose Google Drive.'); }
+        else { setReady(null); onNote(name === 'AbortError' ? 'Nothing was sent.' : 'The phone could not share the file. Save the backup file instead, and upload it to Google Drive yourself.'); }
+      }
+    } catch { setReady(null); onNote('The backup could not be made. Save the backup file instead, and upload it to Google Drive yourself.'); }
+    setBusy(false);
+  };
+  return (
+    <div className="stack">
+      {count > 0 && <label className="tick"><input type="checkbox" checked={photos} onChange={(e) => { setPhotos(e.target.checked); setReady(null); }} />Include {count} body photo{count === 1 ? '' : 's'}</label>}
+      {count > 0 && !photos && <p className="small">Everyone who can open the Drive folder can open the file, so photos are left out unless you tick this.</p>}
+      <button className="primary" disabled={busy} onClick={() => void send()}>{ready ? 'Choose Google Drive' : 'Back up to Google Drive'}</button>
+      <p className="small">Your phone's share menu opens. Choose Drive, then your account and folder. The file holds your training and body measurements, and it is not locked with a password.</p>
+    </div>
+  );
+}
+
 export function BackupSection() {
   useStore();
   const [note, setNote] = useState('');
@@ -95,7 +134,7 @@ export function BackupSection() {
     setBusy(true);
     try {
       const { file, photos } = await fullBackup(getState());
-      download(file, `gym-app-${today()}.json`);
+      download(file, `${backupName(getState())}.json`);
       noteBackup();
       setNote(`Backup file created${photos ? ` with ${photos} photo${photos === 1 ? '' : 's'}. Anyone with that file can see them, so keep it private` : ''}. Check your downloads, and copy it off this phone.`);
     } catch { setNote('The backup could not be made. Try again, or use Copy backup, which leaves out the photos.'); }
@@ -104,9 +143,10 @@ export function BackupSection() {
   return (
     <section>
       <h2>Backup</h2>
-      <p>Everything is stored on this phone only. A backup file is the only way back if the phone is lost or the browser data is cleared.</p>
+      <p>Everything is stored on this phone only. A backup is the only way back if the phone is lost or the browser data is cleared.</p>
       <p><b>Last backup: {last ? days(Math.max(0, Math.floor((Date.now() - Date.parse(last)) / 86400000))) : 'none yet'}</b></p>
-      <div className="actions">
+      <DriveBackup onNote={setNote} />
+      <div className="actions gap">
         {import.meta.env.MODE !== 'preview' && <button disabled={busy} onClick={() => void save()}>Save backup file</button>}
         <button onClick={() => navigator.clipboard.writeText(JSON.stringify(getState())).then(() => setNote('Backup copied, without photos.'), () => setNote('Copying was blocked. Use the backup file instead.'))}>Copy backup</button>
       </div>

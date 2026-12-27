@@ -50,6 +50,14 @@ export const hillSteps = (metres: number, n: number, slope: number): Step[] => {
   return [...buildUp, ...reps(n, `Sprint uphill, ${metres} m`, Math.max(10, secs), 'Walk back down', Math.max(60, Math.round(metres / 1.2 / 10) * 10)), cool];
 };
 
+/** An easy long run of any length. Its distance is in the id, so that a saved run still knows what it was. */
+export const longRunSession = (km: number, pace: number): FitSession => ({
+  id: `long-${Math.round(km * 10)}`, type: 'long', name: `Long run, ${km} km`, place: 'Anywhere you like', zone: 'z2', easy: true, purpose: 'The most important run of the week for your event.',
+  note: 'Easy enough to talk. Go by distance: skip ahead if you finish sooner, or add minutes. Walk breaks are fine.',
+  steps: [{ ...warm, label: 'Easy start', secs: 5 * M }, { label: `Long run, ${km} km in all`, secs: Math.max(5 * M, Math.round((km * pace) / 60) * 60 - 5 * M), kind: 'work' }, { ...cool, label: 'Walk to cool down' }],
+});
+export const longKm = (id?: string) => { const m = /^long-(\d+)$/.exec(id ?? ''); return m ? Number(m[1]) / 10 : null; };
+
 /** Track repeats are timed from the person's 5 km time when it is known. */
 export function fitSessions(fiveSecs?: number | null): FitSession[] {
   const lap = Math.round(fiveSecs ? fiveSecs / 12.5 : 150);

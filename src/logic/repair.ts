@@ -1,4 +1,4 @@
-import { exerciseById } from '../data/exercises';
+import { exerciseById, isOwn } from '../data/exercises';
 import { TESTS } from '../data/tests';
 import { GOAL_KINDS } from './goals';
 import type { State } from './types';
@@ -15,10 +15,12 @@ const mark = (v: unknown) => v === 1 || v === 2 || v === 3;
 const planned = (i: unknown): i is Rec => obj(i) && text(i.exerciseId) && num(i.sets) && num(i.min) && num(i.max);
 const logged = (i: unknown): i is Rec => planned(i) && Array.isArray(i.log) && i.log.every((l) => obj(l) && num(l.kg) && num(l.reps));
 
+const LOADS = new Set(['barbell', 'dumbbell', 'kettlebell', 'machine', 'body', 'time']);
 /** What each kind of record needs so that no screen trips over it. */
 const CHECKS: Record<string, (r: Rec) => boolean> = {
   profiles: (r) => text(r.id) && text(r.name),
   equipment: (r) => text(r.id) && text(r.name) && Array.isArray(r.unlocks),
+  ownExercises: (r) => text(r.id) && isOwn(String(r.id)) && text(r.name) && text(r.main) && Array.isArray(r.helpers) && r.helpers.every(text) && LOADS.has(String(r.load)),
   measurements: (r) => mine(r) && obj(r.values),
   goals: (r) => mine(r) && text(r.kind) && r.kind in GOAL_KINDS && num(r.target),
   courts: (r) => mine(r) && sport(r.sport) && num(r.mins),
@@ -53,7 +55,8 @@ export function repair(s: State): { state: State; dropped: number } {
     return Object.fromEntries(good);
   };
   out.programs = keep(s.programs, (p) => obj(p) && Array.isArray(p.days) && p.days.every((d) => obj(d) && text(d.id) && Array.isArray(d.items) && d.items.every(planned)));
-  out.drafts = keep(s.drafts, (d) => obj(d) && mine(d) && Array.isArray(d.items) && d.items.every((i) => logged(i) && exerciseById.has(String(i.exerciseId))));
+  const own = new Set(out.ownExercises.map((e) => e.id));
+  out.drafts = keep(s.drafts, (d) => obj(d) && mine(d) && Array.isArray(d.items) && d.items.every((i) => logged(i) && (isOwn(String(i.exerciseId)) ? own.has(String(i.exerciseId)) : exerciseById.has(String(i.exerciseId)))));
   const w = s.weights;
   if (w && [w.plates, w.kettlebells, w.bands].every(Array.isArray)) {
     const fine = { ...w, plates: w.plates.filter((x) => obj(x) && num(x.kg) && num(x.count)), kettlebells: w.kettlebells.filter(num), bands: w.bands.filter((x) => obj(x) && text(x.color) && num(x.kg)) };

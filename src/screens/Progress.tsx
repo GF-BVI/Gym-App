@@ -49,7 +49,7 @@ export function Progress() {
         </div>
       </Band>
       <main className={`tone-${tab}`}>
-        <nav className="list links" aria-label="Also track"><a href="#review"><b>Weekly review</b><span>What improved, what to change</span></a><a href="#body"><b>Body measurements</b><span>Weight, BMI, waist and more</span></a><a href="#tests"><b>Test day</b><span>{s.tests.some((t) => t.profileId === me.id) ? 'See your results' : 'Not tested yet'}</span></a><a href="#goals"><b>My goals</b><span>{s.goals.filter((g) => g.profileId === me.id).length || 'None yet'}</span></a></nav>
+        <nav className="list links" aria-label="Also track"><a href="#trends"><b>Trends</b><span>Goals, months and fitness</span></a><a href="#review"><b>Weekly review</b><span>What improved, what to change</span></a><a href="#body"><b>Body measurements</b><span>Weight, BMI, waist and more</span></a><a href="#tests"><b>Test day</b><span>{s.tests.some((t) => t.profileId === me.id) ? 'See your results' : 'Not tested yet'}</span></a><a href="#goals"><b>My goals</b><span>{s.goals.filter((g) => g.profileId === me.id).length || 'None yet'}</span></a></nav>
         <Choice label="Show" value={tab} onChange={setTab} options={[['load', 'Load'], ['strength', 'Strength'], ['run', 'Running'], ['ride', 'Cycling'], ...(courts.length ? [['court', 'Sport'] as [Tab, string]] : [])]} />
         {tab === 'load' && <LoadView />}
         {tab === 'strength' && (
@@ -65,7 +65,7 @@ export function Progress() {
             {sessions.length > 0 && <section><h2>Workout history</h2>{[...sessions].reverse().map((x) => (
               <details key={x.id} className="entry"><summary><span>{x.name}</span><small>{fmtDate(x.at)}{sessionVolume(x) ? `, ${Math.round(sessionVolume(x)).toLocaleString()} kg` : ''}</small></summary>
                 {x.items.map((i) => <p key={i.exerciseId}><b>{exerciseById.get(i.exerciseId)?.name ?? i.exerciseId}</b><br />{doneSets(i.log).map((l) => `${loadWords(l)}${l.reps}`).join(', ')}</p>)}
-                <Del k="sessions" rid={x.id} />
+                <p className="row"><a href={`#session-${x.id}`}>Change</a><Del k="sessions" rid={x.id} /></p>
               </details>))}</section>}
           </>
         )}
@@ -86,7 +86,7 @@ export function Progress() {
               </>
             )}
             {!ftps.length && !rides.length && <p className="note">Your watts show up here after your first ride. <a href="#ride">Go to Ride</a></p>}
-            {rides.length > 0 && <section><h2>Ride history</h2>{[...rides].reverse().map((r) => <p className="row" key={r.id}><span>{workoutById(r.workoutId)?.name ?? 'Ride'}{r.avgWatts ? <b> {r.avgWatts} W</b> : ''}{r.peakWatts ? <small> peak {r.peakWatts} W</small> : ''} <small>{fmtDate(r.at)}</small></span><Del k="rides" rid={r.id} /></p>)}</section>}
+            {rides.length > 0 && <section><h2>Ride history</h2>{[...rides].reverse().map((r) => <p className="row" key={r.id}><span>{workoutById(r.workoutId)?.name ?? 'Ride'}{r.avgWatts ? <b> {r.avgWatts} W</b> : ''}{r.peakWatts ? <small> peak {r.peakWatts} W</small> : ''} <small>{fmtDate(r.at)}</small></span><span className="acts"><a href={`#ridden-${r.id}`}>Change</a><Del k="rides" rid={r.id} /></span></p>)}</section>}
             {ftps.length > 0 && <section><h2>FTP history</h2>{[...ftps].reverse().map((f) => <p className="row" key={f.id}><span>{f.watts} W <small>{fmtDate(f.at)}</small></span><Del k="ftps" rid={f.id} /></p>)}</section>}
           </>
         )}
@@ -101,7 +101,7 @@ export function Progress() {
               const pts = courts.filter((c) => c.sport === sp && c.steps);
               return pts.length > 1 && <LineChart key={sp} title={`${FOCUS[sp].name}: steps`} unit="steps" points={pts.map((c) => ({ at: c.at, value: c.steps! }))} />;
             })}
-            <section><h2>Games and rounds</h2>{[...courts].reverse().map((c) => <p className="row" key={c.id}><span>{FOCUS[c.sport].name}, {c.mins} min{courtDetails(c).map((x) => `, ${x}`).join('')} <small>{fmtDate(c.at)}</small></span><Del k="courts" rid={c.id} /></p>)}</section>
+            <section><h2>Games and rounds</h2>{[...courts].reverse().map((c) => <p className="row" key={c.id}><span>{FOCUS[c.sport].name}, {c.mins} min{courtDetails(c).map((x) => `, ${x}`).join('')} <small>{fmtDate(c.at)}</small></span><span className="acts"><a href={`#played-${c.id}`}>Change</a><Del k="courts" rid={c.id} /></span></p>)}</section>
           </>
         )}
         <section>

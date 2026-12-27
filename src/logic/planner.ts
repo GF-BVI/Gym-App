@@ -1,5 +1,6 @@
 import { TEST_EVERY_DAYS } from '../data/tests';
 import { isRace, taperDays } from './events';
+import { lighterWeek } from './season';
 import type { Check, Court, EventSport, MatchDay, Profile, Sport, State } from './types';
 
 const DAY = 86400000;
@@ -50,6 +51,10 @@ export interface DayPlan {
   taper?: { in: number; sport: EventSport };
   /** Only easy runs and rides today. */
   gentle: boolean;
+  /** Tired, in pain, or the day before something. */
+  low: boolean;
+  /** Every fourth week, to recover. */
+  light: boolean;
   /** Reason to take one set off each exercise today. */
   ease?: string;
   /** False when a game today or tomorrow should keep strength work away. */
@@ -80,11 +85,15 @@ export function dayPlan(state: State, profileId: string, now = new Date()): DayP
     : poorCheck(check) ? 'Your morning check was low.'
     : after ? (isRace(after.sport) ? `You raced ${after.days === 1 ? 'yesterday' : `${after.days} days ago`}.` : 'You had a hard match yesterday.')
     : squeeze ? 'You play tomorrow.' : undefined;
-  const ease = tired ?? (big ? `Your main event is ${big.in === 0 ? 'today' : big.in === 1 ? 'tomorrow' : `in ${big.in} days`}.` : undefined);
+  // Two easier weeks after a half marathon or longer, our own choice.
+  const recover = !big && state.matches.some((m) => m.profileId === profileId && m.sport === 'running' && (m.km ?? 0) >= 21 && daysTo(m.date, now) < 0 && daysTo(m.date, now) >= -14);
+  const light = !big && !recover && lighterWeek(state, profileId, now);
+  const ease = tired ?? (big ? `Your main event is ${big.in === 0 ? 'today' : big.in === 1 ? 'tomorrow' : `in ${big.in} days`}.` : recover ? 'You ran a long race in the last two weeks, so everything stays easy.' : light ? 'This is a lighter week, to recover from the ones before.' : undefined);
   const taper = big && isRace(big.sport) ? { in: big.in, sport: big.sport } : undefined;
   // Before a race the sessions get shorter but keep some speed, until the last two days.
-  const gentle = !!tired || eve || (taper ? taper.in < 3 : !!big);
-  return { matchIn, sport: first?.sport, after, ease, taper, gentle, lift: matchIn !== 0 && (!eve || squeeze) && !(taper && taper.in < 3) };
+  const low = !!tired || eve || (taper ? taper.in < 3 : false);
+  const gentle = low || light || recover || (!taper && !!big);
+  return { matchIn, sport: first?.sport, after, ease, taper, low, light, gentle, lift: matchIn !== 0 && (!eve || squeeze) && !(taper && taper.in < 3) };
 }
 
 /** Why there is no strength work today. */

@@ -3,9 +3,11 @@ import { compare } from '../data/benchmarks';
 import { exerciseById, canDo } from '../data/exercises';
 import { planById, planFor } from '../data/running';
 import { currentFor, GOAL_KINDS, goalsFor, personOf, progress, reached, showGoal } from '../logic/goals';
+import { dateKey } from '../logic/planner';
 import { update, useProfile, useStore } from '../logic/store';
 import { ownedSet, uid } from '../logic/trainer';
 import type { GoalKind } from '../logic/types';
+import { GoalDate, GoalOutlook } from './Trends';
 import { Compare } from '../ui/Scale';
 import { Band, Choice, ConfirmButton, NumField } from '../ui/kit';
 
@@ -24,6 +26,7 @@ function GoalForm({ onDone }: { onDone: () => void }) {
   const [more, setMore] = useState(false);
   const [target, setTarget] = useState<number>();
   const [start, setStart] = useState<number>();
+  const [by, setBy] = useState('');
   if (!order.length) return <p>You have a goal of every type. Remove one to add another.</p>;
   const shown = more ? order : order.filter((k) => mine.includes(k) || k === kind);
   const def = GOAL_KINDS[kind];
@@ -37,7 +40,7 @@ function GoalForm({ onDone }: { onDone: () => void }) {
       ev.preventDefault();
       if (goal === undefined || (!goal && kind !== 'handicap')) return;
       update((x) => ({
-        goals: [...x.goals, { id: uid(), profileId: me.id, at: new Date().toISOString(), kind, target: goal, start: store(kind, start) ?? known ?? undefined }],
+        goals: [...x.goals, { id: uid(), profileId: me.id, at: new Date().toISOString(), kind, target: goal, start: store(kind, start) ?? known ?? undefined, ...(by ? { by } : {}) }],
         runPlans: plan && !x.runPlans[me.id] ? { ...x.runPlans, [me.id]: plan.id } : x.runPlans,
       }));
       onDone();
@@ -46,6 +49,7 @@ function GoalForm({ onDone }: { onDone: () => void }) {
       {!more && shown.length < order.length && <button type="button" className="link left" onClick={() => setMore(true)}>Show all goal types</button>}
       <NumField key={`t${kind}`} label={def.ask} unit={def.unit === 'handicap' ? undefined : def.unit} whole={!['km', 'min', 'kg', 'handicap', 'km/h'].includes(def.unit)} max={def.max} value={target} onChange={setTarget} />
       <NumField key={`s${kind}`} label={`${def.now} (optional)`} unit={def.unit === 'handicap' ? undefined : def.unit} whole={!['km', 'min', 'kg', 'handicap', 'km/h'].includes(def.unit)} max={def.max} value={start} onChange={setStart} />
+      <label className="field"><span>Reach it by (optional)</span><span className="input"><input type="date" min={dateKey(new Date())} value={by} onChange={(ev) => setBy(ev.target.value)} /></span></label>
       {e && !canDo(e, ownedSet(s)) && <p className="note">{e.name} needs equipment you haven't listed. <a href="#equipment">Add it to your list</a> so your trainer can include it.</p>}
       {plan && <p className="note">Your trainer will start you on "{plan.name}"{target! > 10 && !plan.id.startsWith('long') ? `, then build up to ${target} km` : ''}.</p>}
       <Compare now={now} target={goal} comparison={compare(def.benchmark, personOf(s, me.id))} show={(n) => showGoal(kind, n)} lower={def.lowerIsBetter} />
@@ -78,6 +82,7 @@ export function Goals() {
               <p>{done ? 'Reached. Time for a new target.' : now !== null ? `${g.kind === 'court' ? 'This week' : g.kind === 'handicap' ? 'Now' : def.stat ? 'Average of your last three' : 'Best so far'}: ${showGoal(g.kind, now)}` : 'Nothing logged yet.'}</p>
               {!compare(def.benchmark, person).rows.length && <div className="meter"><i style={{ width: `${progress(g, now) * 100}%` }} /></div>}
               <Compare now={now} target={g.target} comparison={compare(def.benchmark, person)} show={(n) => showGoal(g.kind, n)} lower={def.lowerIsBetter} />
+              {!done && <><GoalOutlook goal={g} />{g.kind !== 'court' && <GoalDate goal={g} />}</>}
               {(person.age === undefined || !person.gender) && <p><a href="#profiles">Add your age and gender</a></p>}
               <ConfirmButton className="link left" ask="Tap again to remove" onConfirm={() => update((x) => ({ goals: x.goals.filter((o) => o.id !== g.id) }))}>Remove goal</ConfirmButton>
             </section>

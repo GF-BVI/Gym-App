@@ -21,6 +21,8 @@ export interface Profile {
   heightCm?: number;
   /** Days of the week the person usually plays, 0 is Sunday. */
   playDays?: number[];
+  /** The bike shows no watts, so there is no power test to suggest. */
+  noWatts?: boolean;
   /** Measured maximum heart rate, when known. */
   maxHr?: number;
   /** The person's own rest between sets in seconds, by exercise. The rest follow their goal. */
@@ -71,6 +73,8 @@ export interface PersonGoal {
   target: number;
   /** What the person could do when setting the goal. */
   start?: number;
+  /** Day to reach it by, YYYY-MM-DD. */
+  by?: string;
 }
 export type Sport = 'tennis' | 'padel' | 'golf';
 export type GolfMode = 'walk' | 'cart' | 'indoor';
@@ -155,6 +159,7 @@ export interface Session {
   items: ExerciseLog[];
 }
 
+export interface OwnExercise { id: string; name: string; main: string; helpers: string[]; load: 'barbell' | 'dumbbell' | 'kettlebell' | 'machine' | 'body' | 'time'; how?: string; /** Removed from the lists, but kept so that old workouts still show its name. */ gone?: boolean }
 export interface OneRm { id: string; profileId: string; at: string; exerciseId: string; kg: number }
 export type RunType = 'long' | 'sprint' | 'lap';
 export interface Run { /** Chosen by the person. Without it the session decides, see runtype.ts. */ type?: RunType; id: string; profileId: string; at: string; secs: number; km?: number; planSession?: string; workoutId?: string; effort?: number; hr?: number;
@@ -193,6 +198,8 @@ export interface State {
   /** Choices for this phone. Maps are off until the person turns them on, because map pictures come from another service. */
   settings: { gps: boolean; /** Beep when a rest between sets is over. */ restSound: boolean; map: boolean; /** Planned routes follow paths, worked out by an online service. */ paths: boolean; /** Planned routes get heights from online height maps. */ heights: boolean; /** The person's rugby field in metres. */ field: { length: number; width: number } };
   equipment: OwnedEquipment[];
+  /** Exercises added by the person, shared by everyone on this phone. */
+  ownExercises: OwnExercise[];
   weights: Weights;
   measurements: Measurement[];
   goals: PersonGoal[];

@@ -1,10 +1,11 @@
-import { canDo, exerciseById, EXERCISES, type Exercise, type Pattern } from '../data/exercises';
+import { allExercises, canDo, exerciseById, EXERCISES, type Exercise, type Pattern } from '../data/exercises';
 import { sportParts, type Part } from '../data/sports';
 import { sportsOf } from './planner';
 import { doneSets, roundTo, sessionsWith, tidy, workingMax } from './strength';
 import { bandName, bandsFor, closest, helps, ownLoads } from './weights';
 import { currentFor, GOAL_KINDS } from './goals';
 import { credits, growing, MUSCLES, plannedVolume, setsIn, setTarget } from './volume';
+import { breakShare, daysOff } from './season';
 import type { Band, Focus, PersonGoal, Profile, Program, ProgramDay, ProgramItem, Session, Sport, State, Style } from './types';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -285,8 +286,38 @@ export interface Target { kg: number; reps: number; why: string; band?: Band }
  * the range, then add weight. Back off after a session that missed the range
  * or was all-out.
  */
-export function nextTarget(state: State, profileId: string, item: ProgramItem): Target {
+/** Where to start again after weeks without strength work. Null when there was no long break. */
+function afterBreak(state: State, profileId: string, item: ProgramItem, e: Exercise, now: Date): Target | null {
+  const past = sessionsWith(state, profileId, e.id).at(-1);
+  if (!past || e.pattern === 'power') return null;
+  const off = daysOff(state, profileId, past.at, now);
+  const share = breakShare(off);
+  if (share === 1) return null;
+  const sets = past.items.filter((i) => i.exerciseId === e.id).flatMap((i) => doneSets(i.log));
+  const why = `You had ${Math.round(off / 7)} weeks without strength work, so start lighter and build up again.`;
+  const bands = bandsFor(state, e);
+  if (bands.length) {
+    const used = sets.at(-1)?.band;
+    const at = used ? bands.findIndex((b) => b.color === used.color && b.kg === used.kg) : -1;
+    if (at < 0) return null;
+    const band = bands[Math.max(0, at - (share < 0.8 ? 2 : 1))];
+    return { kg: 0, band, reps: item.min, why: `${why} Use your ${bandName(band)} for ${item.min} reps.` };
+  }
+  const kg = Math.max(...sets.map((s) => s.kg));
+  if (kg > 0 && e.load !== 'body' && e.load !== 'time') {
+    const loads = ownLoads(state, e);
+    const jump = state.jumps[e.load];
+    const less = loads ? closest(loads, kg * share) : Math.max(Math.min(jump, kg), Math.floor((kg * share) / jump + 1e-6) * jump);
+    return { kg: Math.min(kg, less), reps: item.min, why: `${why} ${tidy(Math.min(kg, less))} kg instead of ${tidy(kg)}.` };
+  }
+  const low = Math.min(...sets.map((s) => s.reps));
+  const reps = Math.max(1, Math.round(Math.min(low, item.max) * share));
+  return { kg: 0, reps, why: `${why} Aim for ${reps} ${e.load === 'time' ? 'seconds' : 'reps'}.` };
+}
+export function nextTarget(state: State, profileId: string, item: ProgramItem, now = new Date()): Target {
   const e = exerciseById.get(item.exerciseId)!;
+  const back = afterBreak(state, profileId, item, e, now);
+  if (back) return back;
   const bands = bandsFor(state, e);
   if (bands.length) return bandTarget(state, profileId, item, e, bands);
   const t = freeTarget(state, profileId, item, e);
@@ -405,5 +436,5 @@ export function startSession(state: State, profileId: string, day: ProgramDay, e
 
 /** Same movement first, limited to what is owned. */
 export function swaps(e: Exercise, owned: Set<string>): Exercise[] {
-  return EXERCISES.filter((o) => o.id !== e.id && o.pattern === e.pattern && canDo(o, owned));
+  return allExercises().filter((o) => o.id !== e.id && o.pattern === e.pattern && canDo(o, owned));
 }

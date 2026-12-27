@@ -92,6 +92,8 @@ export function Today() {
           {!goals.length && <a href="#goals"><b>Set a goal</b><span>Compare with published figures</span></a>}
           {all.length > 0 && <a href="#review"><b>Weekly review</b><span>What improved, what to change</span></a>}
           <a href="#matches"><b>Season planner</b><span>{match ? `${FOCUS[match.sport].name} ${match.in === 0 ? 'today' : match.in === 1 ? 'tomorrow' : `in ${match.in} days`}` : main ? `Main event in ${Math.round(daysTo(main.date) / 7)} weeks` : 'Add a race or match'}</span></a>
+          {all.length > 0 && <a href="#trends"><b>Trends</b><span>Goals, months and fitness</span></a>}
+          <a href="#timer-warm-mobility"><b>Mobility</b><span>10 minutes for hips, back and shoulders</span></a>
           <a href="#zones"><b>Training zones</b><span>Zone 2, zone 3 and VO2 max</span></a>
           <a href="#tests"><b>Test day</b><span>{due === null ? 'Jump, shuttle, push-ups and more' : due === 0 ? 'Due now' : `Next in ${due} days`}</span></a>
           <a href="#body"><b>Body measurements</b><span>{weight ? `${weight} kg` : 'Start tracking'}</span></a>

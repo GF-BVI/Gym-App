@@ -106,6 +106,19 @@ export const WARMUPS: Record<Sport, Step[]> = {
   ],
 };
 
+const side = (label: string, secs = 40): Step[] => [s(`${label}, left side`, secs), s(`${label}, right side`, secs)];
+/** Guided routines that suit everyone. */
+export const ROUTINES: Record<string, { name: string; text: string; steps: Step[] }> = {
+  lift: { name: 'Warm-up before strength work', text: 'General movement first. Then do the lighter warm-up sets shown in your workout.', steps: [
+    s('Brisk march, or an easy spin or jog', 120), s('Arm circles, both ways', 40), s('Cat and cow on hands and knees', 40), s('Slow hip hinges', 40),
+    s('Slow bodyweight squats', 40), s('Lunge and turn towards the front leg', 60), s('Push-ups against a wall or bench', 40),
+  ] },
+  mobility: { name: 'Mobility, 10 minutes', text: 'For hips, ankles, back and shoulders. Good after training or on a rest day.', steps: [
+    s('Cat and cow, slowly', 60), ...side('Upper back rotation on hands and knees'), ...side('Kneeling hip stretch, squeeze the back glute', 45), ...side('Figure four, ankle over the other knee', 45),
+    s('Deep squat hold, use support if you need it', 45), ...side('Knee over toes at a wall, heel down'), ...side('Lying hamstring stretch, towel around the foot', 40), s('Arms along a wall, slide up and down', 45), s('Lie on your back and breathe slowly', 45),
+  ] },
+};
+
 export interface Stat { id: StatId; name: string; max: number; unit?: string }
 export const STATS: Record<Sport, Stat[]> = {
   tennis: [{ id: 'firstServe', name: 'First serves in', max: 100, unit: '%' }, { id: 'doubleFaults', name: 'Double faults', max: 99 }],

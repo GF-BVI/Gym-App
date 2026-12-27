@@ -370,3 +370,8 @@ p.row > b:last-child { white-space: nowrap; }
 .muscles td div { display: flex; align-items: center; gap: 12px; }
 .muscles .meter { flex: 1; margin: 0; }
 .muscles td div > span:last-child { min-width: 72px; }
+.fixsets > div { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-bottom: 8px; }
+.fixsets > div > span { padding-bottom: 14px; }
+.acts { display: flex; gap: 14px; align-items: center; white-space: nowrap; }
+.outlook { margin-bottom: 16px; }
+.outlook p { margin-top: 4px; }

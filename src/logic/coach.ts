@@ -1,7 +1,7 @@
 import { planById, type RunSession } from '../data/running';
 import { FTP_TEST, workoutById, WORKOUTS, type Workout } from '../data/rides';
 import { exerciseById } from '../data/exercises';
-import { fitSessions, type FitSession } from '../data/fitness';
+import { fitSessions, longKm, longRunSession, type FitSession } from '../data/fitness';
 import { courtDetails } from '../data/sports';
 import { TESTS } from '../data/tests';
 import { ZONES, type ZoneId } from '../data/zones';
@@ -9,7 +9,8 @@ import { bodyNow, currentFor, FOCUS, GOAL_KINDS, MEASURES, showGoal } from './go
 import { isRace } from './events';
 import { dateKey, daysAgo, dayPlan, daysTo, localDay, sportsOf } from './planner';
 import { currentFtp } from './power';
-import { LONG_SLOWEST, longPace, paces } from './runcoach';
+import { isFresh, LONG_SLOWEST, longPace, paces, recentFive } from './runcoach';
+import { raceKind, raceRide, raceRun, raceWeek, type RaceWeek } from './season';
 import { loadCheck } from './review';
 import { bestSet, loadWords, tidy, workingMax } from './strength';
 import { nextDay, ownedSet } from './trainer';
@@ -64,6 +65,9 @@ export function zoneMinutes(state: State, profileId: string, now = new Date()): 
   const fits = fitSessions();
   for (const r of [...state.runs, ...state.rides]) {
     if (r.profileId !== profileId || new Date(r.at) < from || !r.workoutId) continue;
+    const km = 'km' in r || state.runs.some((x) => x.id === r.id) ? longKm(r.workoutId) : null;
+    // A long run is all easy running, whatever the timer allowed.
+    if (km) { out.z2 += r.secs / 60; continue; }
     const w = fits.find((f) => f.id === r.workoutId) ?? workoutById(r.workoutId);
     if (!w?.zone) continue;
     const planned = w.steps.reduce((n, x) => n + x.secs, 0);
@@ -107,6 +111,8 @@ function lastWasHard(state: State, profileId: string): boolean {
   const latest = [...state.runs, ...state.rides].filter((x) => x.profileId === profileId && (x.workoutId || ('planSession' in x && x.planSession))).sort((a, b) => b.at.localeCompare(a.at))[0];
   if (!latest) return false;
   if ('planSession' in latest && latest.planSession) return !!planById(latest.planSession.split('-')[0])?.sessions.find((x) => x.id === latest.planSession)?.hard;
+  // A long session needs an easy one after it too.
+  if (latest.workoutId?.startsWith('long-')) return true;
   const fit = fitSessions().find((f) => f.id === latest.workoutId);
   return fit ? !fit.easy : workoutById(latest.workoutId!)?.zone !== 'z2';
 }
@@ -115,28 +121,59 @@ export function nextRide(state: State, profileId: string, now = new Date()): Wor
   const ftp = currentFtp(state, profileId);
   const plan = dayPlan(state, profileId, now);
   const gentle = plan.gentle || lastWasHard(state, profileId) || jumped(state, profileId, now);
-  if (!gentle && !plan.taper && (!ftp || daysAgo(ftp.at, now) > FTP_DAYS)) return FTP_TEST;
+  // Only cyclists get the power test as a suggestion, and not when their bike shows no watts.
+  const p = state.profiles.find((x) => x.id === profileId)!;
+  const cyclist = p.focus.includes('cycling') && !p.noWatts;
+  const tried = state.rides.some((r) => r.profileId === profileId && r.workoutId === FTP_TEST.id && daysAgo(r.at, now) < 14);
+  if (cyclist && !tried && !gentle && !plan.taper && (!ftp || daysAgo(ftp.at, now) > FTP_DAYS)) return FTP_TEST;
+  const way = raceWay(state, profileId, now);
+  if (way?.w.race.sport === 'cycling') return raceRide(state, profileId, way.w, way.kind);
+  // On the way to a run, the hard work is running.
+  if (way) return WORKOUTS.find((w) => w.id === 'endurance')!;
   const past = state.rides.filter((r) => r.profileId === profileId).sort((a, b) => b.at.localeCompare(a.at)).map((r) => r.workoutId);
   return alternate(WORKOUTS, (w) => w.zone === 'z2', past, gentle);
 }
 
-export const fitFor = (state: State, profileId: string): FitSession[] => fitSessions(currentFor(state, profileId, 'five'));
+export const fitFor = (state: State, profileId: string, now = new Date()): FitSession[] => fitSessions(recentFive(state, profileId, now)?.secs);
+/** A session by its id, long runs included. */
+export const fitById = (state: State, profileId: string, id: string): FitSession | undefined => {
+  const km = longKm(id);
+  return km ? longRunSession(km, longPaceFor(state, profileId).pace[1]) : fitFor(state, profileId).find((f) => f.id === id);
+};
+
+/** Able to run hard sessions. */
+const readyToRun = (state: State, p: Profile) => p.level > 1 || (currentFor(state, p.id, 'distance') ?? 0) >= 5;
+
+/** This week on the way to a main run or ride event, and the kind of session that suits today. */
+export function raceWay(state: State, profileId: string, now = new Date()): { w: RaceWeek; kind: 'long' | 'hard' | 'easy' } | null {
+  const w = raceWeek(state, profileId, now);
+  if (!w) return null;
+  const p = state.profiles.find((x) => x.id === profileId)!;
+  const plan = dayPlan(state, profileId, now);
+  const left = Math.max(1, (p.fitDays || 3) - weekDone(state, profileId, now).fitness);
+  const latest = [...state.runs, ...state.rides].filter((x) => x.profileId === profileId && new Date(x.at) <= now).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const hardAgo = latest && lastWasHard(state, profileId) ? daysAgo(latest.at, now) : 99;
+  return { w, kind: raceKind(w, left, { low: plan.low || jumped(state, profileId, now), easy: plan.gentle, ready: w.race.sport === 'cycling' || readyToRun(state, p), hardAgo }, now) };
+}
 
 /** Long run pace from the running test, or else from the best 5 km. With neither, only the slowest pace is known. */
-export function longPaceFor(state: State, profileId: string): { pace: [number, number]; from: 'test' | 'five' | null } {
+export function longPaceFor(state: State, profileId: string, now = new Date()): { pace: [number, number]; from: 'test' | 'five' | null } {
   const test = state.tests.filter((t) => t.profileId === profileId && t.kind === 'run12').sort((a, b) => b.at.localeCompare(a.at))[0];
-  if (test) return { pace: longPace(paces(test.value).easy), from: 'test' };
-  const five = currentFor(state, profileId, 'five');
+  const recent = recentFive(state, profileId, now);
+  if (test && (isFresh(test.at, now) || !recent || (recent.old && test.at > recent.at))) return { pace: longPace(paces(test.value).easy), from: 'test' };
+  const five = recent?.secs;
   return five ? { pace: longPace([(five / 5) * 1.2, (five / 5) * 1.4]), from: 'five' } : { pace: [0, LONG_SLOWEST], from: null };
 }
 
 export function nextFit(state: State, profileId: string, now = new Date()): FitSession {
   const p = state.profiles.find((x) => x.id === profileId)!;
   const plan = dayPlan(state, profileId, now);
+  const way = raceWay(state, profileId, now);
+  if (way) return raceRun(state, profileId, way.w, way.w.race.sport === 'running' ? way.kind : 'easy', now);
   const court = sportsOf(p).some((x) => x !== 'golf');
-  const ready = p.level > 1 || (currentFor(state, profileId, 'distance') ?? 0) >= 5;
+  const ready = readyToRun(state, p);
   const past = state.runs.filter((r) => r.profileId === profileId).sort((a, b) => b.at.localeCompare(a.at)).map((r) => r.workoutId);
-  return alternate(fitFor(state, profileId).filter((f) => !f.own && (!f.court || court)), (f) => !!f.easy, past, !ready || plan.gentle || lastWasHard(state, profileId) || jumped(state, profileId, now));
+  return alternate(fitFor(state, profileId, now).filter((f) => !f.own && (!f.court || court)), (f) => !!f.easy, past, !ready || plan.gentle || lastWasHard(state, profileId) || jumped(state, profileId, now));
 }
 
 const wantsFit = (p: Profile) => p.focus.some((f: Focus) => f === 'running' || f === 'fitter' || f === 'tennis' || f === 'padel' || f === 'golf');
@@ -192,23 +229,27 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
   const day = nextDay(state, profileId);
   const run = nextRun(state, profileId, now);
   const options: (Suggestion & { score: number })[] = [];
+  const way = raceWay(state, profileId, now);
+  const event = way?.w.race.sport;
+  const words = way && (way.w.race.name || (way.w.race.km ? `your ${tidy(way.w.race.km)} km ${event === 'running' ? 'run' : 'ride'}` : 'your event'));
+  const light = plan.light ? ' This is a lighter week.' : '';
   const note = plan.ease ? ` ${plan.ease} One set less on each exercise.` : '';
   if (day && liftLeft && plan.lift)
     options.push({ kind: 'strength', title: day.name, href: '#strength', score: Math.min(since('strength'), 7) + 1,
       why: (all.some((a) => a.kind === 'strength') ? `Strength day ${done.strength + 1} of ${profile.days} this week.` : 'Your first strength session. Start light and learn the movements.') + note });
   const cardio = fitLeft && !cardioToday;
   if (cardio && run && plan.matchIn !== 1) options.push({ kind: 'run', title: run.title, href: '#run', score: Math.min(since('run'), 7), why: `Week ${run.week}, run ${run.day} of your plan.` });
-  if (cardio && !run && (wantsFit(profile) || (profile.fitDays && !bike))) {
+  if (cardio && !run && (wantsFit(profile) || event === 'running' || (profile.fitDays && !bike && event !== 'cycling'))) {
     const fit = second ? fitFor(state, profileId).find((f) => f.easy)! : nextFit(state, profileId, now);
-    options.push({ kind: 'run', title: fit.name, href: `#timer-fit-${fit.id}`, score: Math.min(since('run'), 7) - 0.5, why: `${fit.purpose} ${plan.matchIn === 1 ? `Easy, because ${eve.replace('You', 'you')}.` : ''}`.trim() });
+    options.push({ kind: 'run', title: fit.name, href: `#timer-fit-${fit.id}`, score: Math.min(since('run'), 7) - 0.5 + (event === 'running' && way!.kind === 'long' ? 6 : 0), why: `${event === 'running' && way!.kind === 'long' && !second ? `Your long run on the way to ${words}.` : fit.purpose}${light} ${plan.matchIn === 1 ? `Easy, because ${eve.replace('You', 'you')}.` : ''}`.trim() });
   }
-  if (cardio && bike) {
+  if (cardio && (bike || event === 'cycling')) {
     const ride = second ? WORKOUTS.find((w) => w.zone === 'z2')! : nextRide(state, profileId, now);
-    options.push({ kind: 'ride', title: ride.name, href: second ? `#timer-ride-${ride.id}` : '#ride', score: Math.min(since('ride'), 7) - 1, why: ride.id === FTP_TEST.id && currentFtp(state, profileId) ? 'Your last power test is more than eight weeks old, so your watt targets need a refresh.' : ride.purpose });
+    options.push({ kind: 'ride', title: ride.name, href: second ? `#timer-ride-${ride.id}` : '#ride', score: Math.min(since('ride'), 7) - 1 + (event === 'cycling' && way!.kind === 'long' ? 6 : 0), why: (event === 'cycling' && way!.kind === 'long' && !second && ride.id.startsWith('long-')) ? `Your long ride on the way to ${words}.${light}` : ride.id === FTP_TEST.id && currentFtp(state, profileId) ? 'Your last power test is more than eight weeks old, so your watt targets need a refresh.' : ride.purpose });
   }
   if (plan.taper) options.forEach((o) => { if (o.kind !== 'strength') o.why += ' Shortened, because your event is close.'; });
   // The person's own sport comes first.
-  options.forEach((o) => { if ((profile.focus.includes('running') && o.kind === 'run') || (profile.focus.includes('cycling') && o.kind === 'ride')) o.score += 2; });
+  options.forEach((o) => { if ((event === 'running' && o.kind === 'run') || (event === 'cycling' && o.kind === 'ride') || (!event && ((profile.focus.includes('running') && o.kind === 'run') || (profile.focus.includes('cycling') && o.kind === 'ride')))) o.score += 2; });
   // Two strength days in a row are the last choice.
   if (since('strength') === 1) options.forEach((o) => { if (o.kind === 'strength') o.score = -5; });
   const best = options.filter((o) => !did.has(o.kind as Kind)).sort((a, b) => b.score - a.score)[0];

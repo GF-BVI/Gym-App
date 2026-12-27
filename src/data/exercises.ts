@@ -1,5 +1,6 @@
 import type { AnimId } from './animations';
 import type { EquipId } from './equipment';
+import type { OwnExercise } from '../logic/types';
 
 export type Category = 'bodyweight' | 'free' | 'machine';
 export type Pattern =
@@ -222,6 +223,24 @@ export const EXERCISES: Exercise[] = [
 ];
 
 export const exerciseById = new Map(EXERCISES.map((e) => [e.id, e]));
+
+/** Muscles a person can choose for an exercise of their own, with the pattern that sets its reps. */
+export const OWN_MUSCLES: Record<string, Pattern> = { Chest: 'chest', 'Upper back': 'reardelt', Lats: 'hpull', Shoulders: 'sidedelt', Biceps: 'biceps', Triceps: 'triceps', Quads: 'quads', Hamstrings: 'hams', Glutes: 'hips', Calves: 'calves', Core: 'core', Forearms: 'forearm' };
+export const isOwn = (id: string) => id.startsWith('own-');
+let own: Exercise[] = [];
+/** Makes the person's own exercises known to every screen. Removed ones keep their name for old workouts. */
+export function setOwn(list: OwnExercise[]) {
+  for (const id of [...exerciseById.keys()]) if (isOwn(id)) exerciseById.delete(id);
+  const made = list.map((o): Exercise => {
+    const pattern = OWN_MUSCLES[o.main] ?? 'core';
+    const like = EXERCISES.find((e) => e.pattern === pattern && e.load === o.load) ?? EXERCISES.find((e) => e.pattern === pattern)!;
+    return { id: o.id, name: o.name, category: o.load === 'body' || o.load === 'time' ? 'bodyweight' : o.load === 'machine' ? 'machine' : 'free', needs: [], pattern, muscles: [o.main, ...o.helpers], load: o.load, anim: like.anim, level: 1, cues: o.how ? [o.how] : [], avoid: '' };
+  });
+  made.forEach((e) => exerciseById.set(e.id, e));
+  own = made.filter((e) => !list.find((o) => o.id === e.id)!.gone);
+}
+/** The library with the person's own exercises first. */
+export const allExercises = () => [...own, ...EXERCISES];
 
 export function canDo(e: Exercise, owned: ReadonlySet<string>) {
   return e.needs.every((group) => group.some((id) => owned.has(id)));
