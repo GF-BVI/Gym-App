@@ -1,5 +1,5 @@
 import { countsAs, planById, type RunPlan, type Step } from '../data/running';
-import { isFresh, longPace, LONG_SLOWEST, paces, recentFive, type PaceId } from './runcoach';
+import { formNow, longPace, LONG_SLOWEST, paces, type PaceId } from './runcoach';
 import type { Run, State } from './types';
 
 /** Sessions this person has done, by id. Runs from a week that is being repeated don't count. */
@@ -8,17 +8,14 @@ export function doneSessions(state: State, profileId: string): Set<string> {
 }
 
 const planOf = (id: string) => id.split('-')[0];
-const lastTest = (state: State, profileId: string) => state.tests.filter((t) => t.profileId === profileId && t.kind === 'run12').sort((a, b) => b.at.localeCompare(a.at))[0];
 
 /** Paces from a recent 12-minute test or 5 km, or else from the newest older one. Null when neither is known. */
 export function pacesFor(state: State, profileId: string, now = new Date()): { of: Record<PaceId, [number, number]>; from: 'test' | 'five' } | null {
-  const test = lastTest(state, profileId);
-  const recent = recentFive(state, profileId, now);
-  if (test && (isFresh(test.at, now) || !recent || (recent.old && test.at > recent.at))) return { of: paces(test.value), from: 'test' };
-  const five = recent?.secs;
-  if (!five) return null;
+  const form = formNow(state, profileId, now);
+  if (!form) return null;
+  if (form.metres) return { of: paces(form.metres), from: 'test' };
   // The test distance that Riegel's rule would give for this 5 km time.
-  return { of: paces(5000 * (720 / five) ** (1 / 1.07)), from: 'five' };
+  return { of: paces(5000 * (720 / form.secs) ** (1 / 1.07)), from: 'five' };
 }
 
 /** Long run pace. With no test and no 5 km time, only the slowest pace is known. */

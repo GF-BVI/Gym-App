@@ -166,3 +166,18 @@ export function daysOff(state: State, profileId: string, since: string, now = ne
   const all = [since, ...state.sessions.filter((s) => s.profileId === profileId && s.at > since && new Date(s.at) <= now).map((s) => s.at).sort()];
   return Math.max(0, ...all.map((at, i) => (all[i + 1] ? daysAgo(at, new Date(all[i + 1])) : daysAgo(at, now))));
 }
+
+/** Easy runs or rides before hard ones return: three after three weeks off, six after six weeks or more. Our own rule. */
+const easyFirst = (days: number) => (days < BREAK_DAYS ? 0 : days < 42 ? 3 : 6);
+/** Coming back to runs and rides after a break: its length in days, and the easy sessions still to do. Tennis and padel keep someone fit too. */
+export function comingBack(state: State, profileId: string, now = new Date()): { days: number; left: number } | null {
+  const all = activities(state, profileId).filter((a) => new Date(a.at) <= now);
+  const moving = all.filter((a) => a.kind === 'run' || a.kind === 'ride' || (a.kind === 'court' && state.courts.find((c) => c.id === a.id)?.sport !== 'golf'));
+  // Newest first, with today in front.
+  const at = [now.toISOString(), ...moving.map((a) => a.at)];
+  for (let i = 0; i < Math.min(6, at.length - 1); i++) {
+    const days = daysAgo(at[i + 1], new Date(at[i]));
+    if (easyFirst(days) > i) return { days, left: easyFirst(days) - i };
+  }
+  return null;
+}

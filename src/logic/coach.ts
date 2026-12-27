@@ -10,14 +10,14 @@ import { bodyNow, currentFor, FOCUS, GOAL_KINDS, MEASURES, showGoal } from './go
 import { isRace } from './events';
 import { dateKey, daysAgo, dayPlan, daysTo, localDay, sportsOf } from './planner';
 import { currentFtp } from './power';
-import { raceKind, raceRide, raceRun, raceWeek, type RaceWeek } from './season';
+import { comingBack, raceKind, raceRide, raceRun, raceWeek, type RaceWeek } from './season';
 import { ownRidePlan } from './rideplan';
 import { doneSessions, longPaceFor } from './runplan';
 import { recentFive } from './runcoach';
 import { loadCheck } from './review';
 import { bestSet, loadWords, tidy, workingMax } from './strength';
 import { nextDay, ownedSet } from './trainer';
-import type { Focus, MeasureId, Profile, State } from './types';
+import type { Focus, MeasureId, Profile, ProgramDay, State } from './types';
 
 export { daysAgo, localDay };
 export type Kind = 'strength' | 'run' | 'ride' | 'court';
@@ -89,12 +89,15 @@ export function nextRun(state: State, profileId: string, now = new Date()): RunS
   if (!first?.hard) return first ?? null;
   // The coach moves a hard run back when an easy one from the same week fits the day better.
   const day = dayPlan(state, profileId, now);
-  if (!day.gentle && !lastWasHard(state, profileId) && !jumped(state, profileId, now)) return first;
+  if (!day.gentle && !lastWasHard(state, profileId) && !easyOnly(state, profileId, now)) return first;
   return left.find((s) => s.week === first.week && !s.hard) ?? first;
 }
 
 /** After a jump in training, only easy runs and rides until the load is back to normal. */
 const jumped = (state: State, profileId: string, now: Date) => loadCheck(state, profileId, now)?.level === 'high';
+
+/** Only easy runs and rides: after a jump in training, or back from a break. */
+const easyOnly = (state: State, profileId: string, now: Date) => jumped(state, profileId, now) || !!comingBack(state, profileId, now);
 
 /** An FTP older than eight weeks is due a new test. */
 export const FTP_DAYS = 56;
@@ -126,14 +129,14 @@ export const TEST_AFTER = 4;
 /** True when a power test makes sense: some rides done, and no hard day behind or match ahead. */
 export function testFits(state: State, profileId: string, now = new Date()): boolean {
   const plan = dayPlan(state, profileId, now);
-  return !plan.gentle && !plan.taper && !lastWasHard(state, profileId) && !jumped(state, profileId, now)
+  return !plan.gentle && !plan.taper && !lastWasHard(state, profileId) && !easyOnly(state, profileId, now)
     && state.rides.filter((r) => r.profileId === profileId).length >= TEST_AFTER;
 }
 
 export function nextRide(state: State, profileId: string, now = new Date()): Workout {
   const ftp = currentFtp(state, profileId);
   const plan = dayPlan(state, profileId, now);
-  const gentle = plan.gentle || lastWasHard(state, profileId) || jumped(state, profileId, now);
+  const gentle = plan.gentle || lastWasHard(state, profileId) || easyOnly(state, profileId, now);
   const own = ownRidePlan(state, profileId);
   if (own?.next) {
     // A hard ride moves back when an easy one from the same week fits the day better.
@@ -172,7 +175,7 @@ export function raceWay(state: State, profileId: string, now = new Date()): { w:
   const left = Math.max(1, (p.fitDays || 3) - weekDone(state, profileId, now).fitness);
   const latest = [...state.runs, ...state.rides].filter((x) => x.profileId === profileId && new Date(x.at) <= now).sort((a, b) => b.at.localeCompare(a.at))[0];
   const hardAgo = latest && lastWasHard(state, profileId) ? daysAgo(latest.at, now) : 99;
-  return { w, kind: raceKind(w, left, { low: plan.low || jumped(state, profileId, now), easy: plan.gentle, ready: w.race.sport === 'cycling' || readyToRun(state, p), hardAgo }, now) };
+  return { w, kind: raceKind(w, left, { low: plan.low || easyOnly(state, profileId, now), easy: plan.gentle, ready: w.race.sport === 'cycling' || readyToRun(state, p), hardAgo }, now) };
 }
 
 export function nextFit(state: State, profileId: string, now = new Date()): FitSession {
@@ -183,7 +186,7 @@ export function nextFit(state: State, profileId: string, now = new Date()): FitS
   const court = sportsOf(p).some((x) => x !== 'golf');
   const ready = readyToRun(state, p);
   const past = state.runs.filter((r) => r.profileId === profileId).sort((a, b) => b.at.localeCompare(a.at)).map((r) => r.workoutId);
-  return alternate(fitFor(state, profileId, now).filter((f) => !f.own && (!f.court || court)), (f) => !!f.easy, past, !ready || plan.gentle || lastWasHard(state, profileId) || jumped(state, profileId, now));
+  return alternate(fitFor(state, profileId, now).filter((f) => !f.own && (!f.court || court)), (f) => !!f.easy, past, !ready || plan.gentle || lastWasHard(state, profileId) || easyOnly(state, profileId, now));
 }
 
 const wantsFit = (p: Profile) => p.focus.some((f: Focus) => f === 'running' || f === 'fitter' || f === 'tennis' || f === 'padel' || f === 'golf');
@@ -204,6 +207,15 @@ export function weekDone(state: State, profileId: string, now = new Date()) {
 
 /** Days a week that need two sessions, so that one rest day stays free. */
 export const doubleDays = (p: Pick<Profile, 'days' | 'fitDays'>) => Math.max(0, p.days + (p.fitDays ?? 0) - 6);
+
+/** Main muscles that the next strength day shares with yesterday's workout. */
+function sameAsYesterday(state: State, profileId: string, day: ProgramDay, now: Date): number {
+  const mains = (ids: string[]) => new Set(ids.flatMap((id) => { const e = exerciseById.get(id); return e && e.pattern !== 'core' && e.pattern !== 'cardio' ? [e.muscles[0]] : []; }));
+  const before = mains(state.sessions.filter((s) => s.profileId === profileId && daysAgo(s.at, now) === 1).flatMap((s) => s.items.map((i) => i.exerciseId)));
+  return [...mains(day.items.map((i) => i.exerciseId))].filter((m) => before.has(m)).length;
+}
+/** From this many shared main muscles, two strength days in a row are one too many. Our own rule. */
+const SHARED = 2;
 
 /** One suggestion for today: hard work away from matches, lift on fresh days, run or ride in between. */
 export function suggest(state: State, profileId: string, now = new Date()): Suggestion | null {
@@ -245,22 +257,35 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
   const light = plan.light ? ' A lighter week on the way to your event.' : '';
   const lighter = lightStatus(state, profileId, now).now;
   const note = lighter ? ' A lighter week: about half the sets and less weight.' : plan.ease ? ` ${plan.ease} One set less on each exercise.` : '';
-  if (day && liftLeft && plan.lift)
+  // The same muscles need a day off between two workouts.
+  const clash = !!day && since('strength') === 1 && sameAsYesterday(state, profileId, day, now) >= SHARED;
+  // Two in a row is enough, whatever they work.
+  const third = since('strength') === 1 && all.some((a) => a.kind === 'strength' && daysAgo(a.at, now) === 2);
+  const back = comingBack(state, profileId, now);
+  const slowly = back ? ` Easy for now, because you had ${Math.floor(back.days / 7)} weeks off.` : '';
+  if (day && liftLeft && plan.lift && !clash && !third)
     options.push({ kind: 'strength', title: day.name, href: '#strength', score: Math.min(since('strength'), 7) + 1,
       why: (all.some((a) => a.kind === 'strength') ? `Strength day ${done.strength + 1} of ${profile.days} this week.` : 'Your first strength session. Start light and learn the movements.') + note });
-  const cardio = fitLeft && !cardioToday;
+  const daysLeft = 7 - ((now.getDay() + 6) % 7);
+  // The last run or ride of the week is kept for the long one, until a day that suits it.
+  const saved = !!way && way.w.long !== null && !way.w.longDone && way.kind !== 'long' && !plan.low && !easyOnly(state, profileId, now)
+    && profile.fitDays !== undefined && profile.fitDays > 1 && profile.fitDays - done.fitness === 1 && daysLeft > 1;
+  const cardio = fitLeft && !cardioToday && !saved;
   if (cardio && run && plan.matchIn !== 1) options.push({ kind: 'run', title: run.title, href: '#run', score: Math.min(since('run'), 7), why: `Week ${run.week}, run ${run.day} of your plan.` });
   if (cardio && !run && (wantsFit(profile) || event === 'running' || (profile.fitDays && !bike && event !== 'cycling'))) {
     const fit = second ? fitFor(state, profileId).find((f) => f.easy)! : nextFit(state, profileId, now);
-    options.push({ kind: 'run', title: fit.name, href: `#timer-fit-${fit.id}`, score: Math.min(since('run'), 7) - 0.5 + (event === 'running' && way!.kind === 'long' ? 6 : 0), why: `${event === 'running' && way!.kind === 'long' && !second ? `Your long run on the way to ${words}.` : fit.purpose}${light} ${plan.matchIn === 1 ? `Easy, because ${eve.replace('You', 'you')}.` : ''}`.trim() });
+    options.push({ kind: 'run', title: fit.name, href: `#timer-fit-${fit.id}`, score: Math.min(since('run'), 7) - 0.5 + (event === 'running' && way!.kind === 'long' ? 6 : 0), why: `${event === 'running' && way!.kind === 'long' && !second ? `Your long run on the way to ${words}.` : fit.purpose}${light}${slowly} ${plan.matchIn === 1 ? `Easy, because ${eve.replace('You', 'you')}.` : ''}`.trim() });
   }
   if (cardio && (bike || event === 'cycling')) {
     const ride = second ? WORKOUTS.find((w) => w.zone === 'z2')! : nextRide(state, profileId, now);
-    options.push({ kind: 'ride', title: ride.name, href: second ? `#timer-ride-${ride.id}` : '#ride', score: Math.min(since('ride'), 7) - 1 + (event === 'cycling' && way!.kind === 'long' ? 6 : 0), why: (event === 'cycling' && way!.kind === 'long' && !second && ride.id.startsWith('long-')) ? `Your long ride on the way to ${words}.${light}` : ride.id === FTP_TEST.id && currentFtp(state, profileId) && daysAgo(currentFtp(state, profileId)!.at, now) > FTP_DAYS ? 'Your last power test is more than eight weeks old, so your watt targets need a refresh.' : ride.purpose });
+    options.push({ kind: 'ride', title: ride.name, href: second ? `#timer-ride-${ride.id}` : '#ride', score: Math.min(since('ride'), 7) - 1 + (event === 'cycling' && way!.kind === 'long' ? 6 : 0), why: (event === 'cycling' && way!.kind === 'long' && !second && ride.id.startsWith('long-')) ? `Your long ride on the way to ${words}.${light}` : ride.id === FTP_TEST.id && currentFtp(state, profileId) && daysAgo(currentFtp(state, profileId)!.at, now) > FTP_DAYS ? 'Your last power test is more than eight weeks old, so your watt targets need a refresh.' : ride.purpose + slowly });
   }
   if (plan.taper) options.forEach((o) => { if (o.kind !== 'strength') o.why += ' Shortened, because your event is close.'; });
   // The person's own sport comes first.
   options.forEach((o) => { if ((event === 'running' && o.kind === 'run') || (event === 'cycling' && o.kind === 'ride') || (!event && ((profile.focus.includes('running') && o.kind === 'run') || (profile.focus.includes('cycling') && o.kind === 'ride')))) o.score += 2; });
+  // Strength goes first when waiting would leave too few days to rest between the strength days that are left.
+  const due = since('strength') > 1 && 2 * (profile.days - done.strength) >= daysLeft;
+  if (due) options.forEach((o) => { if (o.kind === 'strength') o.score += 5; });
   // Two strength days in a row are the last choice.
   if (since('strength') === 1) options.forEach((o) => { if (o.kind === 'strength') o.score = -5; });
   const best = options.filter((o) => !did.has(o.kind as Kind)).sort((a, b) => b.score - a.score)[0];
@@ -268,11 +293,10 @@ export function suggest(state: State, profileId: string, now = new Date()): Sugg
   if (!liftLeft && !fitLeft)
     return { kind: 'plain', title: 'Week complete', why: `You did your ${profile.days} strength days${profile.fitDays ? ` and ${profile.fitDays} fitness day${profile.fitDays === 1 ? '' : 's'}` : ''}. Rest until Monday, or walk if you feel like moving.`, href: '#progress' };
   // Rest between two strength days when the week still has room for it.
-  const daysLeft = 7 - ((now.getDay() + 6) % 7);
   const spare = best?.kind === 'strength' && since('strength') === 1 && 2 * (profile.days - done.strength) <= daysLeft;
   if (!best && today.length) return null;
   if (!best || spare)
-    return { kind: 'plain', title: 'Rest day', why: plan.matchIn === 1 ? `${eve}, so keep your legs fresh.` : spare ? 'You trained strength yesterday, and the week still has room for the rest.' : 'Nothing is planned for today. A walk is fine.', href: '#progress' };
+    return { kind: 'plain', title: 'Rest day', why: plan.matchIn === 1 ? `${eve}, so keep your legs fresh.` : saved && !liftLeft ? 'Rest up for your long session later this week.' : liftLeft && plan.lift && third ? 'You trained strength two days in a row. Take today off.' : liftLeft && plan.lift && clash ? 'Your next strength day works muscles you trained yesterday. Give them today off.' : spare ? 'You trained strength yesterday, and the week still has room for the rest.' : 'Nothing is planned for today. A walk is fine.', href: '#progress' };
   return best;
 }
 

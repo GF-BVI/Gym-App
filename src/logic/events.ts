@@ -1,5 +1,5 @@
 import { planById } from '../data/running';
-import { isFresh, predict, recentFive } from './runcoach';
+import { formNow, predict } from './runcoach';
 import { doneSessions } from './runplan';
 import type { EventSport, MatchDay, State } from './types';
 
@@ -26,13 +26,12 @@ export function phases(m: MatchDay, daysLeft: number): Phase[] {
   return all.filter((p) => daysLeft > p.to || p.id === 'taper').map((p) => ({ ...p, from: Math.min(p.from, daysLeft) }));
 }
 
-/** Finish time from a recent 12-minute test or 5 km, or from the newest older one. Too rough beyond a half marathon. */
-export function forecast(state: State, profileId: string, km?: number, now = new Date()): { secs: number; from: 'test' | 'five'; old: boolean } | null {
+/** Finish time from a recent 12-minute test or 5 km, or from an older one. Too rough beyond a half marathon. */
+export function forecast(state: State, profileId: string, km?: number, now = new Date()): { secs: number; from: 'test' | 'five'; old: boolean; easy: boolean } | null {
   if (!km || km < 3 || km > 21.2) return null;
-  const test = state.tests.filter((t) => t.profileId === profileId && t.kind === 'run12').sort((a, b) => b.at.localeCompare(a.at))[0];
-  const five = recentFive(state, profileId, now);
-  if (test && (isFresh(test.at, now) || !five || (five.old && test.at > five.at))) return { secs: predict(test.value, km), from: 'test', old: !isFresh(test.at, now) };
-  return five ? { secs: five.secs * (km / 5) ** 1.07, from: 'five', old: five.old } : null;
+  const form = formNow(state, profileId, now);
+  if (!form) return null;
+  return { secs: form.metres ? predict(form.metres, km) : form.secs * (km / 5) ** 1.07, from: form.from, old: form.old, easy: form.easy };
 }
 
 /** How the chosen running plan fits the time that is left. */

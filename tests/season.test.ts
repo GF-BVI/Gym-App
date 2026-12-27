@@ -176,7 +176,7 @@ describe('lighter weeks', () => {
 
 describe('trends', () => {
   const goal = (more: Partial<PersonGoal>): PersonGoal => ({ id: 'g', profileId: 'p', at: day(-100), kind: 'five', target: 1500, ...more });
-  const better = [-70, -56, -42, -28, -14, 0].map((n, i) => run(n, 5, { secs: 1800 - i * 20 }));
+  const better = [-70, -56, -42, -28, -14, 0].map((n, i) => run(n, 5, { effort: 8, secs: 1800 - i * 20 }));
   it('carries progress forward', () => {
     const o = outlook(base({ runs: better }), 'p', goal({}), now);
     expect(o.is).toBe('moving');

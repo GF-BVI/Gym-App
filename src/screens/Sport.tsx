@@ -220,7 +220,7 @@ function RaceCard({ m, title }: { m: MatchDay; title: string }) {
       <h2>{title} {when(left)}</h2>
       {left > 0 && <p><b>Now: {PHASES[now.id].name}.</b> {PHASES[now.id].text}</p>}
       {left > 0 && <table><thead><tr><th>Phase</th><th>From</th><th>Until</th></tr></thead><tbody>{list.map((p, i) => <tr key={p.id} aria-current={i === 0 ? 'step' : undefined}><td>{PHASES[p.id].name}</td><td>{i === 0 ? 'Now' : on(p.from)}</td><td>{on(p.to)}</td></tr>)}</tbody></table>}
-      {time && <p className="gap">{time.old ? 'From an older result, so only a rough guide' : "On today's form"}: about <b>{fmtTime(time.secs)}</b> for {tidy(m.km!)} km, estimated from {time.from === 'test' ? 'your 12-minute test' : time.old ? 'your last 5 km' : 'your best 5 km of the last three months'}. Source: <Cite s={SOURCES.raceTimes} /></p>}
+      {time && <p className="gap">{time.old ? 'From an older result, so only a rough guide' : "On today's form"}: about <b>{fmtTime(time.secs)}</b> for {tidy(m.km!)} km, estimated from {time.from === 'test' ? 'your 12-minute test' : time.old ? 'an older 5 km' : 'your best 5 km of the last three months'}.{time.easy ? ' Your recent runs were easy ones, so you are probably faster than this.' : time.old ? ' Easy runs since then don\'t count against you.' : ''} Source: <Cite s={SOURCES.raceTimes} /></p>}
       {m.sport === 'running' && left > 0 && (fit
         ? <p className="gap">{fit.name} has {fit.left} run{fit.left === 1 ? '' : 's'} left. {fit.aWeek > 4 ? `That would take ${fit.aWeek} runs a week, which is too many. Don't rush it: pick the long runs, or a shorter plan.` : `${fit.aWeek} run${fit.aWeek === 1 ? '' : 's'} a week gets you there in time.`}</p>
         : null)}

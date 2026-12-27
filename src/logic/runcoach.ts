@@ -49,15 +49,47 @@ export function startLong(state: State, profileId: string, metres: number, now =
 /** Results older than this no longer say what someone can do now. Our own rule. */
 export const FRESH_DAYS = 90;
 export const isFresh = (at: string, now = new Date()) => now.getTime() - Date.parse(at) <= FRESH_DAYS * 86400000;
-/** Best recent 5 km, from any run of that length or longer. Without a recent one, the best around the last such run, marked as old. */
-export function recentFive(state: State, profileId: string, now = new Date()): { secs: number; at: string; old: boolean } | null {
-  const runs = state.runs.filter((r) => r.profileId === profileId && r.km && r.km >= 5 && new Date(r.at) <= now);
-  if (!runs.length) return null;
-  const last = runs.reduce((a, b) => (a.at > b.at ? a : b));
-  const old = !isFresh(last.at, now);
-  const best = runs.filter((r) => isFresh(r.at, old ? new Date(last.at) : now)).reduce((a, b) => (a.secs / a.km! <= b.secs / b.km! ? a : b));
-  return { secs: (best.secs / best.km!) * 5, at: best.at, old };
+/** Slower than an older result by more than this, a run that wasn't all-out says nothing about lost form. */
+const CLOSE = 0.97;
+const YEAR = 365;
+const dayOf = (at: string) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const raced = (state: State, r: Run) => state.matches.some((m) => m.profileId === r.profileId && m.sport === 'running' && m.date === dayOf(r.at));
+/** A run whose time shows what the person can do: an event, or a run of their own that felt very hard. Repeats have rests in them. */
+const allOut = (state: State, r: Run) => raced(state, r) || ((r.effort ?? 0) >= 7 && !r.workoutId && !r.planSession);
+/** A run that was easy, or a session with rests, so its time says little about form. Unrated runs get the benefit of the doubt. */
+export const trainingOnly = (state: State, r: Run) => !allOut(state, r) && (!!r.workoutId || (!!r.planSession && (r.effort ?? 0) < 7) || (r.effort !== undefined && r.effort <= 4));
+
+export interface Form { from: 'test' | 'five'; /** Metres of the 12-minute test. */ metres?: number; /** Time for 5 km. */ secs: number; at: string; old: boolean; /** Only known from easy runs, so the person is probably faster. */ easy: boolean }
+/**
+ * What the person can run now. A 12-minute test of the last three months counts first, then the best run
+ * of 5 km or longer in that time. Easy runs can improve it, but only an all-out run can make it slower:
+ * until then a faster result of the past year stands, marked as old. Our own rule.
+ */
+export function formNow(state: State, profileId: string, now = new Date()): Form | null {
+  const tests = state.tests.filter((t) => t.profileId === profileId && t.kind === 'run12' && t.value > 0 && new Date(t.at) <= now)
+    .map((t) => ({ from: 'test' as const, metres: t.value, secs: predict(t.value, 5), at: t.at, sure: true, easy: false }));
+  const runs = state.runs.filter((r) => r.profileId === profileId && r.km && r.km >= 5 && new Date(r.at) <= now)
+    .map((r) => ({ from: 'five' as const, secs: (r.secs / r.km!) * 5, at: r.at, sure: allOut(state, r), easy: trainingOnly(state, r) }));
+  type Result = (typeof tests)[number] | (typeof runs)[number];
+  const all: Result[] = [...tests, ...runs].sort((a, b) => b.at.localeCompare(a.at));
+  if (!all.length) return null;
+  const best = (l: Result[]) => l.reduce((a, b) => (b.secs < a.secs ? b : a));
+  const done = ({ sure: _, ...r }: Result): Form => ({ ...r, old: !isFresh(r.at, now) });
+  // Without anything recent, look at the months around the last result.
+  const ref = isFresh(all[0].at, now) ? now : new Date(all[0].at);
+  const recent = all.filter((r) => isFresh(r.at, ref));
+  const test = recent.find((r) => r.from === 'test');
+  if (test) return done(test);
+  const top = best(recent);
+  if (recent.some((r) => r.sure)) return done(top);
+  const sure = all.find((r) => r.sure);
+  const from = Math.max(ref.getTime() - YEAR * 86400000, sure ? Date.parse(sure.at) - FRESH_DAYS * 86400000 : 0);
+  const past = all.filter((r) => Date.parse(r.at) >= from);
+  const before = best(past);
+  return done(before.secs < top.secs * CLOSE ? before : top);
 }
+/** The same from runs alone, as a 5 km time. */
+export const recentFive = (state: State, profileId: string, now = new Date()) => formNow({ ...state, tests: [] }, profileId, now);
 
 const M = 60;
 const half = (km: number) => Math.max(2, Math.round(km * 2) / 2);

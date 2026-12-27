@@ -1,6 +1,7 @@
 import { activities, loadOf } from './coach';
 import { GOAL_KINDS } from './goals';
 import { typeOf } from './runtype';
+import { trainingOnly } from './runcoach';
 import { doneSets, maxHistory, sessionVolume } from './strength';
 import type { GoalKind, PersonGoal, State } from './types';
 
@@ -42,7 +43,9 @@ export type Outlook =
 export function outlook(state: State, profileId: string, goal: PersonGoal, now = new Date()): Outlook {
   const lower = GOAL_KINDS[goal.kind].lowerIsBetter;
   const weeks = new Map<number, Dot>();
-  for (const d of goalHistory(state, profileId, goal.kind)) {
+  // An easy run is no result for a time goal.
+  const timed = goal.kind === 'five' || goal.kind === 'ten';
+  for (const d of goalHistory(timed ? { ...state, runs: state.runs.filter((r) => !trainingOnly(state, r)) } : state, profileId, goal.kind)) {
     const ago = (now.getTime() - Date.parse(d.at)) / DAY;
     if (ago < 0 || ago > TREND_DAYS) continue;
     const k = Math.floor(ago / 7);

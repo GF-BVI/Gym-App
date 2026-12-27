@@ -1,4 +1,4 @@
-import { canDo, exerciseById, EXERCISES, type Exercise, type Pattern } from '../data/exercises';
+import { allExercises, canDo, exerciseById, EXERCISES, type Exercise, type Pattern } from '../data/exercises';
 import type { Word } from './shot';
 import { FALLBACK, swaps } from './trainer';
 import type { Scheme } from './types';
@@ -49,7 +49,7 @@ const tidyName = (t: string) => t.toLowerCase().replace(/\([^)]*\)/g, ' ').repla
 export function matchExercise(name: string): { id: string; close: boolean } | null {
   const n = tidyName(name);
   if (!n) return null;
-  const same = EXERCISES.find((e) => tidyName(e.name) === n);
+  const same = allExercises().find((e) => tidyName(e.name) === n);
   if (same) return { id: same.id, close: false };
   const hit = NAMES.find(([re]) => re.test(n) || re.test(n.replace(/s\b/g, '')));
   return hit ? { id: hit[1], close: !!hit[2] } : null;

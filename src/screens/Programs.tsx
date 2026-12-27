@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { exerciseById, EXERCISES } from '../data/exercises';
+import { allExercises, exerciseById } from '../data/exercises';
 import { PUBLISHED } from '../data/programs';
 import { bestText, fitTo, readProgram, type ReadDay } from '../logic/importer';
 import { CODE_LENGTH, fetchLocked, tidyCode, unlock } from '../logic/family';
@@ -149,7 +149,6 @@ let handed: File[] = [];
 export const handOver = (files: File[]) => { handed = files; location.hash = '#program-add'; };
 
 interface Row { name: string; pick: string; item: Omit<TemplateItem, 'name' | 'picks'>; guess?: boolean; close?: boolean }
-const OPTIONS = [...EXERCISES].sort((a, b) => a.name.localeCompare(b.name));
 
 export function ProgramAdd() {
   const s = useStore();
@@ -164,6 +163,7 @@ export function ProgramAdd() {
   const [author, setAuthor] = useState('');
   const [url, setUrl] = useState('');
   const owned = ownedSet(s);
+  const options = allExercises().sort((a, b) => a.name.localeCompare(b.name));
 
   const rowsFor = (d: ReadDay): Row[] => {
     const taken = new Set<string>();
@@ -253,7 +253,7 @@ export function ProgramAdd() {
                   return (
                     <article key={m}>
                       <h3>{r.name}</h3>
-                      <label className="field"><span className="sr">Exercise for {r.name}</span><select value={r.pick} onChange={(ev) => patch(n, m, { pick: ev.target.value, close: false })}><option value="">Leave out</option>{OPTIONS.map((o) => <option key={o.id} value={o.id} disabled={o.id !== r.pick && d.rows.some((x) => x.pick === o.id)}>{o.name}</option>)}</select></label>
+                      <label className="field"><span className="sr">Exercise for {r.name}</span><select value={r.pick} onChange={(ev) => patch(n, m, { pick: ev.target.value, close: false })}><option value="">Leave out</option>{options.map((o) => <option key={o.id} value={o.id} disabled={o.id !== r.pick && d.rows.some((x) => x.pick === o.id)}>{o.name}</option>)}</select></label>
                       {r.close && <p className="small">The closest you can do with your equipment.</p>}
                       {r.item.scheme ? <p>{doseWords({ ...r.item, exerciseId: r.pick })}. <button className="link" onClick={() => patch(n, m, { item: { ...r.item, scheme: undefined } })}>Use a rep range instead</button></p> : (
                         <div className="three gap">

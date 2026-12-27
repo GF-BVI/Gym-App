@@ -18,7 +18,7 @@ export function GoalOutlook({ goal }: { goal: PersonGoal }) {
   if (now !== null && (lower ? now <= goal.target : now >= goal.target)) return null;
   const o = outlook(s, me.id, goal);
   const show = (n: number) => showGoal(goal.kind, Math.max(0, n));
-  if (o.is === 'few') return <p className="small">A forecast needs results from three different weeks in the last four months.</p>;
+  if (o.is === 'few') return <p className="small">A forecast needs results from three different weeks in the last four months.{goal.kind === 'five' || goal.kind === 'ten' ? ' Easy runs and repeats don\'t count, so run the distance hard now and then, or enter a race.' : ''}</p>;
   if (o.is === 'flat') return <p><b>No clear progress in the last four months.</b>{goal.by ? ` At this rate you won't reach it by ${day(goal.by)}.` : ''} Change something in your training, or choose a nearer target first.</p>;
   const at = new Date(Date.now() + Math.min(o.days, 3650) * 86400000);
   const when = o.days < 7 ? 'within about a week' : o.days > 365 ? 'more than a year from now' : `around ${at.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`;
